@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/X-Gen-Lab/nexus.git",
-  "commit": "0ce8a5a0369012665120a5cc24c4be9ca77434b8",
-  "tree": "5845ffd4691344456e884b56f2f7f065c3e0cb75",
+  "commit": "7727eaa2d08bff6e582e7c74fa0f48a3df63b2c7",
+  "tree": "b51def1f84449e1acb826318268f79c2da27d7ec",
   "consumption": "source-find_package",
   "recursive_submodules": true,
-  "baseline_status": "Selected STM32F4 C11 platform with declarative static assembly, exact installed SDK evidence, image-bound fault diagnostics and bounded FreeRTOS STOP rejection recovery. Physical HIL is not executed.",
+  "baseline_status": "STM32F4 production profiles and selected STM32F1 software modes. The examples use the same GPIO and USART2 application on F103RB baremetal and FreeRTOS. Physical HIL is not executed.",
   "public_api": "find_package(Nexus) / nexus_add_platform / nexus_add_firmware / generated readonly typed factory faces / explicit OS and common component targets"
 }
