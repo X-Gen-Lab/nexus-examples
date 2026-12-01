@@ -9,4 +9,4 @@ include = [
 ]
 
 [schema]
-path = "https://raw.githubusercontent.com/X-Gen-Lab/nexus/93474d9e33c24d868d3a436788ac8448abb9e09d/tools/configure/assembly.schema.json"
+path = "https://raw.githubusercontent.com/X-Gen-Lab/nexus/795d8009310e705ddb643f7fad6e790992db26e2/tools/configure/assembly.schema.json"
