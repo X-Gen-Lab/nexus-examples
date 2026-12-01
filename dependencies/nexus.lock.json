@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/X-Gen-Lab/nexus.git",
-  "commit": "7727eaa2d08bff6e582e7c74fa0f48a3df63b2c7",
-  "tree": "b51def1f84449e1acb826318268f79c2da27d7ec",
+  "commit": "93474d9e33c24d868d3a436788ac8448abb9e09d",
+  "tree": "e3148359461a34af05823d772a15b8b2732cf1e4",
   "consumption": "source-find_package",
   "recursive_submodules": true,
   "baseline_status": "STM32F4 production profiles and selected STM32F1 software modes. The examples use the same GPIO and USART2 application on F103RB baremetal and FreeRTOS. Physical HIL is not executed.",
