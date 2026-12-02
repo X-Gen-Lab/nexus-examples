@@ -37,6 +37,7 @@ network qualification. Software Board routes do not establish fitted wiring.
 | 任务 | 入口与范围 |
 | --- | --- |
 | GD32 开发板上电检查 | [GD32 板卡自检](../recipes/gd32-board-bringup/README.md) 同一个裸机入口支持梁山派 USART0 回显与 PD7 指示灯，以及 GD32403Z-EVAL 的 PF0 指示灯 |
+| 检查独立 GD32F470 RMII 接线 | [DP83848C 链路诊断](../recipes/network/gd32f470_rmii/README.md) 识别 PHY、协商链路并核对 MAC 状态 |
 | 触摸与控制算法 | [触摸校准](../recipes/control/README.md)；[control_loop](../apps/industrial_control/control_loop.md) 组合真实 ADC stream、EMA、PID、PWM 与控制故障状态 |
 | 数据库与快照 | [storage](../recipes/storage/README.md) 对比 KV/TS 的立即写入与 Settings 暂存／提交 |
 | 运行与故障诊断 | [diagnostics](../recipes/diagnostics/README.md) 说明复制式观测、日志与故障处理的组合边界 |

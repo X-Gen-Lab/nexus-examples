@@ -14,6 +14,9 @@
 
 ## 地址、连接与可信时间
 
+[DP83848C 链路诊断](gd32f470_rmii/README.md) 从独立 GD32F470ZGT6 RMII
+接线读取协商结果，再通过公开 Ethernet 接口应用并查询 MAC 状态。
+
 `route_reference` 通过实际 `nx_lwip_adapter_service`、DHCP 和 DNS 公共接口准备
 IPv4 路线。它使用既有 NO_SYS 执行者；调用者先把真实 PHY 事实应用到 adapter，
 再把同一次 link 观察传给 `example_network_route_step`。只有 DHCP 提供地址且
