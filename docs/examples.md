@@ -38,7 +38,7 @@ network qualification. Software Board routes do not establish fitted wiring.
 | --- | --- |
 | GD32 开发板上电检查 | [GD32 板卡自检](../recipes/gd32-board-bringup/README.md) 同一个裸机入口支持梁山派 USART0 回显与 PD7 指示灯，以及 GD32403Z-EVAL 的 PF0 指示灯 |
 | 检查独立 GD32F470 RMII 接线 | [DP83848C 链路诊断](../recipes/network/gd32f470_rmii/README.md) 识别 PHY、协商链路并核对 MAC 状态 |
-| 检查 GD32F470 图像采集与拷贝 | [DCI 与 IPA 快照](../recipes/ui/gd32f470_dci_ipa/README.md) 从外部字节源采集一帧 RGB565 并在 SRAM0 内验证复制 |
+| 检查 GD32F470 图像采集与拷贝 | [DCI 与 IPA 快照](../recipes/ui/gd32f470_dci_ipa/README.md) 从外部字节源采集一帧 RGB565，在 SRAM0 内验证复制，可选外接 ILI9341 8080-I 输出 |
 | 触摸与控制算法 | [触摸校准](../recipes/control/README.md)；[control_loop](../apps/industrial_control/control_loop.md) 组合真实 ADC stream、EMA、PID、PWM 与控制故障状态 |
 | 数据库与快照 | [storage](../recipes/storage/README.md) 对比 KV/TS 的立即写入与 Settings 暂存／提交 |
 | 运行与故障诊断 | [diagnostics](../recipes/diagnostics/README.md) 说明复制式观测、日志与故障处理的组合边界 |

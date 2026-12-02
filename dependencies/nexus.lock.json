@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/X-Gen-Lab/nexus.git",
-  "commit": "3ff5880a2028cc323528dbf863dc54f647a880a5",
-  "tree": "7d8a6a969c984c2c38c01bce5835b9d3d790e245",
+  "commit": "fab04498eb879df9ad1c4c0a267454f3ac878554",
+  "tree": "f275707deecb061abd4bcdcb86b3264f21ea6548",
   "consumption": "source-find_package",
   "recursive_submodules": true,
-  "baseline_status": "Selected STM32F4 and STM32F1 software profiles. GD32 references add GD32403Z-EVAL GPIO and read-only AT24C02C, Liangshan GPIO and UART plus RGB565 SDRAM scanout, and a static FreeRTOS heartbeat on both boards. Physical GD32 verification is not executed.",
+  "baseline_status": "Selected STM32F4, STM32F1 and GD32 software reference modes. GD32 examples cover board diagnostics, static FreeRTOS GPIO, EEPROM, RGB565 scanout, RMII and external DCI/IPA with an optional 8080-I ILI9341. Physical GD32 verification is not executed.",
   "public_api": "find_package(Nexus) / nexus_add_platform / nexus_add_firmware / generated readonly typed factory faces / explicit OS and common component targets"
 }

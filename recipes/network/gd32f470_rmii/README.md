@@ -1,7 +1,7 @@
 # GD32F470ZGT6 + DP83848C RMII 链路诊断
 
 此裸机示例面向 GD32F470ZGT6 LQFP144 与外接 DP83848CVV 的独立接线。
-示例使用 Nexus `3ff5880a` 的 `gd32f470_rmii/assembly.toml`，选择 `raw-rmii` 模式。
+示例使用 Nexus `fab04498` 的 `gd32f470_rmii/assembly.toml`，选择 `raw-rmii` 模式。
 `phy_wiring` 显式授权这套硬件，时钟审核使用 SDK 内的原板包路径。梁山派继续使用
 自己的板包，其 PHY 型号和接线需按实际 PCB 核对。
 
@@ -16,7 +16,7 @@ MCU 与 PHY 使用 3.3 V I/O。MCU 的 25 MHz 晶振与 PHY 独立时钟分开�
 同一只 50 MHz ±50 ppm CMOS 振荡器持续驱动 PA1 和 PHY 的 X1。按 TI 数据手册设置
 RMII、PHY 地址 1 和自动协商，完成外部复位和 strap 时序，并预留至少 84 ms 的 RMII
 上电稳定时间。启动、DMA 复位和退出期间保持 PHY 供电与参考时钟。
-[TI 数据手册](https://www.ti.com/lit/ds/symlink/dp83848c.pdf) · [平台接线依据](https://github.com/X-Gen-Lab/nexus/tree/3ff5880a2028cc323528dbf863dc54f647a880a5/tests/integration/assemblies/gd32f470_rmii)
+[TI 数据手册](https://www.ti.com/lit/ds/symlink/dp83848c.pdf) · [平台接线依据](https://github.com/X-Gen-Lab/nexus/tree/fab04498eb879df9ad1c4c0a267454f3ac878554/tests/integration/assemblies/gd32f470_rmii)
 
 ## 构建与观察
 
