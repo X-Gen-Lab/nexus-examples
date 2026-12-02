@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "id": "gd32f470-dci-ipa-software",
+  "soc": "GD32F470ZGT6",
+  "soc_family": "gd32f4xx",
+  "source_revision": "GD32F470 DS Rev2.3 / GD32F4xx UM Rev3.5 / F47x errata Rev1.7 \u00a72.3.2",
+  "physical_pcb_revision": null,
+  "clocks": {},
+  "bindings": [
+    {
+      "id": "sensor",
+      "controller": "DCI",
+      "route": "dci8-external-sync-dma1-ch1",
+      "requires": {
+        "source": "external-raw-8bit"
+      }
+    },
+    {
+      "id": "pixels",
+      "controller": "IPA",
+      "route": "ipa-internal"
+    }
+  ],
+  "reserved_resources": [
+    "PA13",
+    "PA14"
+  ],
+  "unknowns": [
+    "No PCB or sensor identified. A separately powered source supplies the 3.3 V-compatible DCI signals, exact RGB565 byte order and 8 by 8 frame timing."
+  ],
+  "provenance": [
+    {
+      "scope": "Reviewed GD32F470ZGT6 LQFP144 pin functions and DCI timing, GD32F470xx Datasheet Rev2.3, Table 2-4 and \u00a73.22.",
+      "url": "https://www.gd32mcu.com/data/documents/datasheet/GD32F470xx_Datasheet_Rev2.3.pdf"
+    },
+    {
+      "scope": "GD32F4xx User Manual Rev3.5, Table 10-3 and chapters 11 and 22, DMA routing, IPA and DCI.",
+      "url": "https://www.gd32mcu.com/data/documents/userManual/GD32F4xx_User_Manual_Rev3.5.pdf"
+    }
+  ],
+  "hardware_options": {
+    "source": [
+      "unknown",
+      "external-raw-8bit"
+    ]
+  },
+  "backend_support": [
+    "baremetal"
+  ]
+}
