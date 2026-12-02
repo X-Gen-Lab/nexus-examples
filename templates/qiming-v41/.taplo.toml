@@ -2,4 +2,4 @@
 include = ["assembly.toml"]
 
 [schema]
-path = "https://raw.githubusercontent.com/X-Gen-Lab/nexus/795d8009310e705ddb643f7fad6e790992db26e2/tools/configure/assembly.schema.json"
+path = "https://raw.githubusercontent.com/X-Gen-Lab/nexus/fab04498eb879df9ad1c4c0a267454f3ac878554/tools/configure/assembly.schema.json"

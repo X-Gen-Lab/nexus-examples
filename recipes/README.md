@@ -6,6 +6,7 @@
 
 | 需求 | 入口 | 应用负责 |
 | --- | --- | --- |
+| GD32 开发板自检 | [gd32-board-bringup](gd32-board-bringup/README.md) | 选择梁山派或 GD32403Z-EVAL，构建裸机 LED／串口自检或 FreeRTOS 静态心跳，F403 可选板载 EEPROM 只读检查 |
 | 触摸校准与 ADC → EMA → PID → PWM | [control](control/README.md)、[control_loop](../apps/industrial_control/control_loop.md) | 实测触摸参数、采集周期、系数、I/O owner 与停机 |
 | KV／时序记录与 Settings 快照 | [storage](storage/README.md) | 独立区域、schema、deadline、维护授权与恢复 |
 | I/O 观测、日志与故障诊断 | [diagnostics](diagnostics/README.md) | 执行上下文、存储、观测事实与故障处理 |

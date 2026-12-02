@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.31)
+project(gd32f470_dci_ipa LANGUAGES C ASM)
+find_package(Nexus 0.2.1 EXACT CONFIG REQUIRED)
+
+option(NEXUS_VISION_ILI9341 "Select the external 8080-I display" OFF)
+set(assembly assembly.toml)
+if(NEXUS_VISION_ILI9341)
+    set(assembly assembly-display.toml)
+endif()
+
+nexus_add_platform(ASSEMBLY "${CMAKE_CURRENT_LIST_DIR}/${assembly}")
+nexus_add_firmware(gd32f470_dci_ipa SOURCES main.c)
+nexus_target_warnings(gd32f470_dci_ipa STRICT)
+if(NEXUS_VISION_ILI9341)
+    target_link_libraries(gd32f470_dci_ipa PRIVATE Nexus::ILI9341)
+endif()

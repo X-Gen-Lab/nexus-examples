@@ -1,0 +1,40 @@
+schema = 2
+board_package = "board"
+backend = "baremetal"
+clock = "irc16"
+optimization = "Os"
+
+[hardware]
+source = "external-raw-8bit"
+
+[memory]
+main_stack_bytes = 2048
+libc_heap_bytes = 0
+flash_load_limit_bytes = 49152
+static_ram_limit_bytes = 8192
+
+[capture.camera]
+binding = "sensor"
+mode = "snapshot-raw"
+pixel_clock_hz = 1000000
+poll_limit = 64
+frame_divisor = 1
+pclk_falling = false
+hsync_high = false
+vsync_high = false
+irq = { priority = 5, calls_os = false }
+
+[image.pixels]
+binding = "pixels"
+mode = "polled-fill-copy"
+drain_us = 1000
+
+[external_bus.display_bus]
+binding = "bank"
+mode = "async16"
+
+[parallel16.panel]
+controller = "display_bus"
+binding = "panel"
+read_timing = { address_setup = 8, address_hold = 1, data_setup = 8, bus_turn = 3 }
+write_timing = { address_setup = 3, address_hold = 1, data_setup = 3, bus_turn = 3 }

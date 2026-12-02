@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/X-Gen-Lab/nexus.git",
-  "commit": "795d8009310e705ddb643f7fad6e790992db26e2",
-  "tree": "9bd4aae3dd3c3d04cb792c2b1a23eef1a80100cb",
+  "commit": "fab04498eb879df9ad1c4c0a267454f3ac878554",
+  "tree": "f275707deecb061abd4bcdcb86b3264f21ea6548",
   "consumption": "source-find_package",
   "recursive_submodules": true,
-  "baseline_status": "STM32F4 production profiles and selected STM32F1 software modes. The examples use the same GPIO and USART2 application on F103RB baremetal and FreeRTOS. Physical HIL is not executed.",
+  "baseline_status": "Selected STM32F4, STM32F1 and GD32 software reference modes. GD32 examples cover board diagnostics, static FreeRTOS GPIO, EEPROM, RGB565 scanout, RMII and external DCI/IPA with an optional 8080-I ILI9341. Physical GD32 verification is not executed.",
   "public_api": "find_package(Nexus) / nexus_add_platform / nexus_add_firmware / generated readonly typed factory faces / explicit OS and common component targets"
 }
