@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.31)
 project(nexus_differential_drive LANGUAGES C ASM)
 set(NEXUS_TEST_SUPPORT ON CACHE BOOL "Explicit Native software-model scope")
-find_package(Nexus 0.2.1 EXACT CONFIG REQUIRED)
+find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
 nexus_add_platform(ASSEMBLY "${CMAKE_CURRENT_LIST_DIR}/assembly.toml")
 get_target_property(_drive_soc Nexus::Platform NEXUS_SOC_FAMILY)
 if(NOT _drive_soc STREQUAL "native")

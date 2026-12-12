@@ -114,6 +114,19 @@ class LocalCiContracts(unittest.TestCase):
             self.assertEqual(set(runner.report["installed_references"]),
                              {"differential_drive", "servo_axis", "lift_axis",
                               "dual_motor_drive"})
+            for part in ("f103rb", "f407zg", "f403ze", "f470zg"):
+                step = "installed-eeprom-" + part
+                argv = dict(commands)[step + "-configure"]
+                source = ROOT / "recipes/storage/at24c02"
+                prefix = output / "SDK with spaces"
+                self.assertIn(str(source), argv)
+                self.assertIn("-DNexus_DIR=" + str(prefix / "lib/cmake/Nexus"), argv)
+                self.assertIn("-DCMAKE_TOOLCHAIN_FILE=" + str(
+                    prefix / "share/nexus/src/cmake/toolchains/arm-gcc.cmake"), argv)
+                self.assertIn(f"-DNEXUS_ASSEMBLY_FILE={source}/assembly-{part}.toml", argv)
+                self.assertIn("-DNEXUS_EXPECTED_SOURCE_REVISION=" + "a" * 40, argv)
+                self.assertIn("eeprom_read", dict(commands)[step + "-build"])
+                self.assertIn(step + "-resources", dict(commands))
             self.assertEqual(commands[-1][0], "installed-sdk-after")
 
     def test_installed_payload_rejection_after_ctest_cannot_qualify_the_run(self):
@@ -161,6 +174,9 @@ class LocalCiContracts(unittest.TestCase):
             selected = [package[index + 1] for index, value in enumerate(package)
                         if value == "--component"]
             self.assertEqual(selected, ["network", "tls", "mqtt", "cia402"])
+            self.assertEqual([package[i + 1] for i, item in enumerate(package)
+                              if item == "--package"],
+                             ["stm32f1", "stm32f4", "gd32f403", "gd32f4xx"])
 
     def test_wrong_reused_sdk_fails_before_expensive_native_execution(self):
         with tempfile.TemporaryDirectory() as directory:

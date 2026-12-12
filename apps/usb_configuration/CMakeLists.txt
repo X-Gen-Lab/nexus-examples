@@ -17,7 +17,7 @@ else()
 endif()
 find_package(
     Nexus
-    0.2.1
+    0.3.0
     EXACT
     CONFIG
     REQUIRED

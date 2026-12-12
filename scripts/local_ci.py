@@ -176,6 +176,8 @@ class LocalCI:
             self.command("sdk-package", [sys.executable,
                          self.source / "cmake/package/package_source_sdk.py",
                          "--source", self.source, "--output", prefix, "--host-support",
+                         "--package", "stm32f1", "--package", "stm32f4",
+                         "--package", "gd32f403", "--package", "gd32f4xx",
                          "--component", "network", "--component", "tls",
                          "--component", "mqtt", "--component", "cia402"])
         self.installed(prefix)
@@ -242,11 +244,29 @@ class LocalCI:
                          "--parallel", str(self.jobs), "--output-junit", report])
             self.report["installed_references"][recipe] = validate_junit(
                 self.source, report, started)
+        self.installed_eeprom(prefix)
         self.command("installed-sdk-after", [sys.executable,
                      self.source / "cmake/package/package_source_sdk.py",
                      "--verify", prefix / "share/nexus/src"])
         if verify_sdk(prefix, self.identity) != metadata:
             raise ValueError("Installed SDK identity changed during consumer execution")
+
+    def installed_eeprom(self, prefix):
+        """Link a single read-only product against each installed MCU package."""
+        source = self.root / "recipes/storage/at24c02"
+        toolchain = prefix / "share/nexus/src/cmake/toolchains/arm-gcc.cmake"
+        for part in ("f103rb", "f407zg", "f403ze", "f470zg"):
+            name = "installed-eeprom-" + part
+            build = self.output / name
+            self.command(name + "-configure", [
+                "cmake", "-S", source, "-B", build, "-G", "Ninja",
+                "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_TOOLCHAIN_FILE={toolchain}",
+                f"-DNexus_DIR={prefix / 'lib/cmake/Nexus'}",
+                "-DNEXUS_EXPECTED_SOURCE_REVISION=" + self.identity["nexus_revision"],
+                f"-DNEXUS_ASSEMBLY_FILE={source}/assembly-{part}.toml"])
+            self.command(name + "-build", ["cmake", "--build", build,
+                         "--target", "eeprom_read", "--parallel", str(self.jobs)])
+            self.budget(name + "-resources", build, "eeprom_read")
 
     def budget(self, name, build, target):
         self.command(name, [sys.executable, self.source / "tools/measurement/resources.py",

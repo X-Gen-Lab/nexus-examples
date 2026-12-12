@@ -1,5 +1,9 @@
 # 有界显示与触摸组合
 
+[GD32F470 DCI 与 IPA 快照](gd32f470_dci_ipa/README.md) 从独立并行源采集一帧
+RGB565，在 SRAM0 内完成拷贝与核对。独立外接装配可在归还源帧后通过
+EXMC 8080-I 将结果写到 ILI9341。
+
 `display_reference.c` 由已有应用任务调用真实 ILI9341 与 XPT2046 组件；显示与触摸
 使用相同串行执行者，应用提供 device、精确 Board 装配、标定和 tile scratch。
 factory 只取得静态接口；本组合不启动平台或创建 GUI task。

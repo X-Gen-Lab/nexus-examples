@@ -34,7 +34,7 @@ class StarterTemplateTests(unittest.TestCase):
                         'apps/*/assembly.toml',
                         'apps/*/*/assembly.toml',
                         'apps/uart_owner_runtime/threadx.toml',
-                        'recipes/*/*/assembly.toml'],
+                        'recipes/*/*/assembly*.toml'],
             'schema': {'path': schema}})
         with tempfile.TemporaryDirectory(prefix='editor copied product ') as value:
             for name in manifest['templates']:

@@ -442,6 +442,13 @@ class IndustrialPersistence : public testing::Test {
         maximum_service_steps.store(0U);
         ASSERT_EQ(reopen(), NX_STORAGE_OK);
     }
+    void select_storage_profile(uint32_t period_us = 200000U) {
+        /* Leave scheduling headroom for the host SPI worker during storage
+         * checks. The timeout tests use the original 30 ms operation budget. */
+        config.sample_limit = 1U;
+        config.operation_budget_us = 100000U;
+        config.period_us = period_us;
+    }
     void seed(uint32_t schema, uint32_t period) {
         nx_settings_t settings{};
         uint8_t image[64] = {};
@@ -547,9 +554,15 @@ TEST_F(IndustrialPersistence, FailedPollingIoIsPublishedBeforeWorkerWait) {
 
 TEST_F(IndustrialPersistence,
        ReopenUsesCommittedConfigurationInsteadOfDefaults) {
-    config.sample_limit = 1U;
+    select_storage_profile();
     example_industrial_report_t first{};
-    ASSERT_EQ(example_industrial_run(&storage, &config, &first), NX_SUCCESS);
+    ASSERT_EQ(example_industrial_run(&storage, &config, &first), NX_SUCCESS)
+        << "samples=" << first.samples
+        << " completions=" << first.spi_completions
+        << " storage=" << first.storage_status;
+    ASSERT_FALSE(first.restored_settings);
+    ASSERT_TRUE(first.committed_in_maintenance);
+    ASSERT_EQ(first.durable_period_us, config.period_us + 10000U);
     ASSERT_EQ(reopen(), NX_STORAGE_OK);
     example_industrial_report_t second{};
     ASSERT_EQ(example_industrial_run(&storage, &config, &second), NX_SUCCESS)
@@ -560,6 +573,7 @@ TEST_F(IndustrialPersistence,
         << " storage=" << second.storage_status
         << " watchdog_expired=" << second.watchdog_expired;
     EXPECT_TRUE(second.restored_settings);
+    EXPECT_TRUE(second.committed_in_maintenance);
     EXPECT_EQ(second.initial_period_us, first.durable_period_us);
     EXPECT_EQ(second.durable_period_us, first.durable_period_us + 10000U);
     EXPECT_TRUE(second.joined);
@@ -583,14 +597,9 @@ TEST_F(IndustrialPersistence, UnknownSchemaNeverBecomesAnEmptyWritableStore) {
 
 TEST_F(IndustrialPersistence,
        FailedCommitJoinsIoAndRequiresExplicitStorageReopen) {
-    /* This checks a storage fault, not the 30 ms worker deadline. Use a valid
-     * functional profile with host scheduling headroom; expiry is exercised
-     * independently by the SPI, overall-deadline and watchdog contracts. */
-    config.operation_budget_us = 100000U;
-    config.period_us = 200000U;
+    select_storage_profile();
     ASSERT_NO_FATAL_FAILURE(seed(EXAMPLE_INDUSTRIAL_SCHEMA, config.period_us));
     fail_program = true;
-    config.sample_limit = 1U;
     example_industrial_report_t report{};
     EXPECT_EQ(example_industrial_run(&storage, &config, &report), NX_ERROR_IO);
     EXPECT_GT(injected_program_failures, 0U);
@@ -709,10 +718,18 @@ TEST_F(IndustrialPersistence,
     EXPECT_EQ(report.storage_status, NX_STORAGE_OK);
 }
 TEST_F(IndustrialPersistence, ValidWindowEdgeUsesAnAuthorizedPeriodAdjustment) {
-    config.period_us = 350000U;
-    config.sample_limit = 1U;
+    /* All three periods meet the SPI budget. The 800 ms watchdog minimum
+     * admits 350 ms, rejects the 360 ms step and permits 340 ms. */
+    select_storage_profile(350000U);
     example_industrial_report_t report{};
     EXPECT_EQ(example_industrial_run(&storage, &config, &report), NX_SUCCESS);
+    nx_watchdog_state_t watchdog{};
+    ASSERT_EQ(
+        nx_watchdog_port_state(
+            nx_factory_watchdog_ref(NX_WATCHDOG_REF_WATCHDOG0), &watchdog),
+        NX_SUCCESS);
+    EXPECT_EQ(watchdog.minimum_timeout_us, 800000U);
+    EXPECT_EQ(report.initial_period_us, 350000U);
     EXPECT_EQ(report.durable_period_us, 340000U);
     EXPECT_TRUE(report.committed_in_maintenance);
     EXPECT_TRUE(report.joined);

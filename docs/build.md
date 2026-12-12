@@ -94,7 +94,7 @@ assembly. Each firmware owns its startup objects, link layout and resource check
 ```cmake
 cmake_minimum_required(VERSION 3.31)
 project(controller LANGUAGES C ASM)
-find_package(Nexus 0.2.1 EXACT CONFIG REQUIRED)
+find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
 nexus_add_platform(ASSEMBLY "${CMAKE_CURRENT_SOURCE_DIR}/assembly.toml")
 nexus_add_firmware(controller SOURCES main.c LIBRARIES Nexus::Log)
 ```
@@ -198,6 +198,16 @@ Local CI adds fresh-report and identity checks, then revalidates the complete
 package after consumption. Default installed execution has two application
 CTests; compiled targets do not imply every scenario ran. ARM uses the installed
 SDK's own toolchain file and a separate build directory.
+
+完整本地 CI 在上述 Native 范围上另选 `cia402` 及 `stm32f1`、`stm32f4`、
+`gd32f403`、`gd32f4xx` 四个包。安装后用同一份
+[AT24C02 应用](../recipes/storage/at24c02/README.md) 分别链接四个镜像并检查资源。
+复用完整 SDK 时需包含相同范围。这里不执行实板测试。
+
+Complete local CI also selects `cia402` and all four MCU packages, then links
+the same [AT24C02 application](../recipes/storage/at24c02/README.md) four times
+and checks each resource report. A reused SDK needs the same scope. These links
+do not establish physical qualification.
 
 ## 完整本地 CI / Complete local CI
 
