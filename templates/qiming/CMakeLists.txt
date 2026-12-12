@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.31)
 project(nexus_starter LANGUAGES C ASM)
 
-find_package(Nexus 0.2.1 EXACT CONFIG REQUIRED)
+find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
 nexus_add_platform(ASSEMBLY "${CMAKE_CURRENT_SOURCE_DIR}/assembly.toml")
 nexus_add_firmware(nexus_starter SOURCES main.c)
 get_target_property(family Nexus::Platform NEXUS_SOC_FAMILY)

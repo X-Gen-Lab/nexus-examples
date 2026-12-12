@@ -9,7 +9,7 @@ if(NOT CMAKE_CROSSCOMPILING)
         "Use the root Native build or the explicit ThreadX host contract"
     )
 endif()
-find_package(Nexus 0.2.1 EXACT CONFIG REQUIRED)
+find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
 if(NOT NEXUS_ASSEMBLY_FILE)
     set(NEXUS_ASSEMBLY_FILE "${CMAKE_CURRENT_SOURCE_DIR}/threadx.toml")
 endif()

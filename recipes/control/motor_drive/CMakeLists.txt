@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.31)
 project(nexus_motor_drive_reference LANGUAGES C ASM)
-find_package(Nexus 0.2.1 EXACT CONFIG REQUIRED)
+find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
 set(EXAMPLE_MOTOR_CURRENT_PATH
     "phase"
     CACHE STRING

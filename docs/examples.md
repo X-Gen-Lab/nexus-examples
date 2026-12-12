@@ -18,6 +18,7 @@ mechanisms; applications consume public faces and explicit component targets.
 | `industrial_control` | Native 控制、Modbus、Settings、健康及真实 SPI owner / Industrial composition |
 | `network_gateway` | Native lwIP/TLS/MQTT 与独立宿主 peer / Network composition |
 | `usb_configuration` | Native USBControl 合同；独立 F407 软件 fixture / Configuration application |
+| [AT24C02](../recipes/storage/at24c02/README.md) | STM32F103RB、STM32F407ZG、GD32F403ZE 和 GD32F470ZG 共用只读入口 / Four assemblies, one read-only C entry point |
 | `flash_maintenance` | 经测试执行的应用策略片段，无独立 main / Policy fragment |
 | `uart_fifo_acquisition` | 经测试执行的有限 UART workload，无独立 main / Workload fragment |
 

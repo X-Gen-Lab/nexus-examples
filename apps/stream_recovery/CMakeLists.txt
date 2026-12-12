@@ -6,7 +6,7 @@ set(CMAKE_C_EXTENSIONS OFF)
 if(NOT CMAKE_CROSSCOMPILING)
     message(FATAL_ERROR "Use the root Native application contract build")
 endif()
-find_package(Nexus 0.2.1 EXACT CONFIG REQUIRED)
+find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
 if(NOT NEXUS_ASSEMBLY_FILE)
     message(
         FATAL_ERROR

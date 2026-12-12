@@ -178,7 +178,8 @@ struct Client {
         }
         return predicate(*this);
     }
-    bool exchange(const std::array<uint8_t, 64>& bytes) {
+    bool exchange(const std::array<uint8_t, 64>& bytes,
+                  bool wait_for_eof = false) {
         if (!connect() ||
             !pump_until([](const Client& c) { return c.connected; },
                         host_now(nullptr) + 1500000U)) {
@@ -189,9 +190,20 @@ struct Client {
             tcp_output(pcb) != ERR_OK) {
             return false;
         }
+        const auto deadline = host_now(nullptr) + 1500000U;
         if (!pump_until(
                 [](const Client& c) { return c.received.size() >= 64U; },
-                host_now(nullptr) + 1500000U)) {
+                deadline)) {
+            return false;
+        }
+        /* STOP aborts an active relay, including a pending EINTR retry.
+         * Keep RX live until the echo server answers our FIN within the
+         * same exchange budget. */
+        if (wait_for_eof &&
+            (pcb == nullptr || tcp_shutdown(pcb, 0, 1) != ERR_OK ||
+             !pump_until([](const Client& c) { return c.eof || c.reset; },
+                         deadline) ||
+             reset)) {
             return false;
         }
         return received.size() == bytes.size() &&
@@ -359,7 +371,7 @@ Outcome scenario(bool reset_flow, bool refuse, bool fragmented,
                    client.pump_until([](const Client& c) { return c.reset; },
                                      host_now(nullptr) + 1500000U);
         } else if (good) {
-            good = client.exchange(bytes);
+            good = client.exchange(bytes, fault == Fault::InterruptedShutdown);
             if (good && reset_flow) {
                 good =
                     client.command(control[0], EXAMPLE_GATEWAY_PEER_RESET) &&

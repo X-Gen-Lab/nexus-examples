@@ -1,6 +1,6 @@
 /**
  * \file            eeprom_read.c
- * \brief           Read the populated GD32F403Z-EVAL EEPROM through Nexus
+ * \brief           Read an AT24C02 through an assembly-selected endpoint
  * \author          Nexus Team
  * \version         1.0.0
  * \date            2026-12-01
@@ -21,6 +21,8 @@ static nx_time_us_t board_time(void* context) {
 }
 
 static nx_result_t read_eeprom(void) {
+    if (!nx_platform_ready())
+        return NX_ERROR_STATE;
     nx_at24c02_t eeprom = {0};
     const nx_clock_t clock = {.read = board_time};
     nx_result_t result = nx_at24c02_init(
@@ -46,8 +48,11 @@ static nx_result_t read_eeprom(void) {
 int main(void) {
     const nx_platform_start_result_t start = nx_platform_start();
     if (start.primary != NX_SUCCESS || start.cleanup != NX_SUCCESS ||
-        start.remaining_effects != 0U)
+        start.remaining_effects != 0U) {
+        if (start.remaining_effects != 0U && nx_platform_stop() != NX_SUCCESS)
+            return 3;
         return 1;
+    }
     s_read_status = read_eeprom();
     const nx_result_t stopped = nx_platform_stop();
     return s_read_status == NX_SUCCESS && stopped == NX_SUCCESS ? 0 : 2;

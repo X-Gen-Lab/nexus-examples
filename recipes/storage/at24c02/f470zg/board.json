@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "f470zg-eeprom-software",
+  "soc": "GD32F470ZGT6",
+  "soc_family": "gd32f4xx",
+  "source_revision": "at24c02-external-v1",
+  "physical_pcb_revision": null,
+  "clocks": {},
+  "bindings": [
+    {
+      "id": "i2c0",
+      "controller": "I2C0",
+      "route": "i2c0-pb6-pb7"
+    }
+  ],
+  "reserved_resources": [
+    "PA13",
+    "PA14"
+  ],
+  "unknowns": [
+    "Software-only external wiring. PCB revision, voltage, fitted EEPROM and pull-ups have not been observed."
+  ],
+  "provenance": []
+}

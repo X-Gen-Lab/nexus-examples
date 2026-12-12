@@ -61,7 +61,7 @@ class ExplicitPlatformEntryTests(unittest.TestCase):
             (sdk / "CMakeLists.txt").write_text(
                 'message(FATAL_ERROR "The consumer entered the SDK developer project")\n')
             (package / "NexusConfigVersion.cmake").write_text(
-                'set(PACKAGE_VERSION "0.2.1")\n'
+                'set(PACKAGE_VERSION "0.3.0")\n'
                 'set(PACKAGE_VERSION_COMPATIBLE TRUE)\n'
                 'set(PACKAGE_VERSION_EXACT TRUE)\n')
             (package / "NexusConfig.cmake").write_text(

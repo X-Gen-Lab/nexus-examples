@@ -43,7 +43,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # entry point, task, domain mapping and recovery decision.
 find_package(
     Nexus
-    0.2.1
+    0.3.0
     EXACT
     CONFIG
     REQUIRED

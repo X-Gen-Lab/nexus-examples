@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.31)
 project(gd32_board_bringup LANGUAGES C ASM)
-find_package(Nexus 0.2.1 EXACT CONFIG REQUIRED)
+find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
 
 set(GD32_BACKEND
     "baremetal"
@@ -44,7 +44,7 @@ if(GD32_DEMO STREQUAL "eeprom-read")
         )
     endif()
     set(_assembly "${GD32_BOARD}/assemblies/eeprom-read.toml")
-    set(_entry eeprom_read.c)
+    set(_entry ../storage/at24c02/eeprom_read.c)
     set(_libraries LIBRARIES Nexus::AT24C02)
 elseif(GD32_DEMO STREQUAL "rgb-bars")
     if(

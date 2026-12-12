@@ -1,6 +1,6 @@
 # GD32F470ZGT6 DCI、IPA 与可选 ILI9341
 
-默认装配可使用 Nexus `fab04498` 提供的 `snapshot-raw` 和 `polled-fill-copy`。独立板包对应
+默认装配可使用 锁定的 Nexus 0.3.0 提供的 `snapshot-raw` 和 `polled-fill-copy`。独立板包对应
 LQFP144 主控和外接 8-bit CMOS 图像源，供电、时钟和同步信号由外部提供。主控运行
 IRC16，应用裸机前台执行，不配置摄像头控制总线。
 
@@ -42,8 +42,8 @@ SRAM0 中的源帧，调用 IPA 拷贝到另一块 128 字节缓冲区。等待 
 ## 外接 ILI9341 参考装配
 
 带屏装配需要提供 GD32F470 `EXMC_LCD/async16`、`parallel16` 和
-`Nexus::ILI9341` 的 SDK。当前示例锁的 `fab04498` 可运行默认快照装配。验证所用
-平台候选为 `f91d377e`。使用带上述接口的 SDK 源码或安装包，单独构建带屏装配。
+`Nexus::ILI9341` 的 SDK。默认快照与带屏装配共用示例仓库锁定的同一版 SDK。
+使用带上述接口的 SDK 源码或安装包，单独构建带屏装配。
 
 ```sh
 sdk=/path/to/nexus-source
@@ -86,4 +86,4 @@ PA4、PA6，重排数据引脚无法保留 FPC2 原接线。IPA 当前只接纳 
 FPC2 的 TLI 要求 U2 SDRAM `0xC0000000` 窗口内的 800 × 480 RGB565 帧
 （最少 768,000 字节）。现有 RGB32
 时钟装配也只审核梁山派的 SDRAM、FPC2 扫描和背光。组合摄像头与 FPC2 要先解决
-板级信号冲突，再验证时钟配置与 SDRAM 交接。[梁山派板包](https://github.com/X-Gen-Lab/nexus/tree/fab04498eb879df9ad1c4c0a267454f3ac878554/boards/gd32f470_liangshan)
+板级信号冲突，再验证时钟配置与 SDRAM 交接。[梁山派板包](https://github.com/X-Gen-Lab/nexus/tree/b23a67a0b47241fdab367cef5101ac5fcb7bc0e4/boards/gd32f470_liangshan)

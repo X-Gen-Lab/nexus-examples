@@ -16,7 +16,7 @@ set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(
     Nexus
-    0.2.1
+    0.3.0
     EXACT
     CONFIG
     REQUIRED
