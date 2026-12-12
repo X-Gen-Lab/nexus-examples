@@ -86,4 +86,4 @@ PA4、PA6，重排数据引脚无法保留 FPC2 原接线。IPA 当前只接纳 
 FPC2 的 TLI 要求 U2 SDRAM `0xC0000000` 窗口内的 800 × 480 RGB565 帧
 （最少 768,000 字节）。现有 RGB32
 时钟装配也只审核梁山派的 SDRAM、FPC2 扫描和背光。组合摄像头与 FPC2 要先解决
-板级信号冲突，再验证时钟配置与 SDRAM 交接。[梁山派板包](https://github.com/X-Gen-Lab/nexus/tree/fd86d1db30b813be311f0ca8e2cdabde571dfd41/boards/gd32f470_liangshan)
+板级信号冲突，再验证时钟配置与 SDRAM 交接。[梁山派板包](https://github.com/X-Gen-Lab/nexus/tree/701932da53e49abdf63d3b1a1f53ea6db24956f7/boards/gd32f470_liangshan)

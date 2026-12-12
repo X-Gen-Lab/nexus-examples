@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/X-Gen-Lab/nexus.git",
-  "commit": "fd86d1db30b813be311f0ca8e2cdabde571dfd41",
-  "tree": "9737faf8c7f6742acb8c28bef0b4fc6bd716bb7c",
+  "commit": "701932da53e49abdf63d3b1a1f53ea6db24956f7",
+  "tree": "a97b1b5f92ae1727524177f27446e5885a52e9ab",
   "consumption": "source-find_package",
   "recursive_submodules": true,
   "baseline_status": "Cross-Vendor Foundation source candidate. One read-only AT24C02 application targets STM32F103RB, STM32F407ZG, GD32F403ZE and GD32F470ZG. Board diagnostics, FreeRTOS GPIO, RGB565, RMII, DCI/IPA and ILI9341 use selected assemblies. Physical qualification is not executed.",

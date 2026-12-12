@@ -16,7 +16,7 @@ MCU 与 PHY 使用 3.3 V I/O。MCU 的 25 MHz 晶振与 PHY 独立时钟分开�
 同一只 50 MHz ±50 ppm CMOS 振荡器持续驱动 PA1 和 PHY 的 X1。按 TI 数据手册设置
 RMII、PHY 地址 1 和自动协商，完成外部复位和 strap 时序，并预留至少 84 ms 的 RMII
 上电稳定时间。启动、DMA 复位和退出期间保持 PHY 供电与参考时钟。
-[TI 数据手册](https://www.ti.com/lit/ds/symlink/dp83848c.pdf) · [平台接线依据](https://github.com/X-Gen-Lab/nexus/tree/fd86d1db30b813be311f0ca8e2cdabde571dfd41/tests/integration/assemblies/gd32f470_rmii)
+[TI 数据手册](https://www.ti.com/lit/ds/symlink/dp83848c.pdf) · [平台接线依据](https://github.com/X-Gen-Lab/nexus/tree/701932da53e49abdf63d3b1a1f53ea6db24956f7/tests/integration/assemblies/gd32f470_rmii)
 
 ## 构建与观察
 
