@@ -67,6 +67,22 @@ class FiniteSpi : public ::testing::Test {
     }
 };
 
+TEST_F(FiniteSpi, DispatchFailurePreservesBorrowUntilObservedSettlement) {
+    auto incomplete = ops;
+    incomplete.service = nullptr;
+    port.ops = &incomplete;
+    accept();
+    EXPECT_EQ(example_finite_spi_step(&app), NX_ERROR_UNSUPPORTED);
+    EXPECT_TRUE(app.pending);
+    EXPECT_EQ(nx_request_state(&app.request.base), NX_REQUEST_ACTIVE);
+    EXPECT_CALL(ports, cancel(&app.request)).WillOnce(Return(NX_SUCCESS));
+    EXPECT_EQ(example_finite_spi_finish(&app), NX_ERROR_UNSUPPORTED);
+    EXPECT_TRUE(app.pending);
+    nx_request_settle(&app.request.base, NX_ERROR_CANCELLED, 0U);
+    EXPECT_EQ(example_finite_spi_step(&app), NX_ERROR_CANCELLED);
+    EXPECT_FALSE(app.pending);
+}
+
 TEST_F(FiniteSpi, ReceiveCannotOverwriteApplicationStopState) {
     std::array<uint8_t, sizeof(app)> before{};
     std::memcpy(before.data(), &app, sizeof(app));

@@ -8,7 +8,7 @@
  */
 #ifndef EXAMPLE_POWER_BAREMETAL_STOP_REFERENCE_H
 #define EXAMPLE_POWER_BAREMETAL_STOP_REFERENCE_H
-#include "nexus/core/platform_lifecycle.h"
+#include "nexus/platform/lifecycle.h"
 #include "nexus/soc/stm32f4_power.h"
 #ifdef __cplusplus
 extern "C" {

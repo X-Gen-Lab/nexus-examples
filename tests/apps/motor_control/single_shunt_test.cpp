@@ -106,9 +106,9 @@ class SingleShunt : public testing::Test {
     example_motor_drive_context_t context{};
     nx_power_stage_sample_t raw{};
     nx_power_stage_dc_capture_t capture{};
-    nx_modulation_config_t constraints{};
+    mc_modulation_config_t constraints{};
     void SetUp() override {
-        config.topology = NX_MODULATION_SINGLE_SHUNT;
+        config.topology = MC_MODULATION_SINGLE_SHUNT;
         config.phase_samples = 1;
         config.commissioned = true;
         config.maximum_scan_span_us = 400;
@@ -136,8 +136,8 @@ class SingleShunt : public testing::Test {
         context.stage.bus_available = true;
         context.stage.encoder_available = true;
         context.stage.dc_link = true;
-        constraints.topology = NX_MODULATION_SINGLE_SHUNT;
-        constraints.alignment = NX_MODULATION_EDGE_ALIGNED;
+        constraints.topology = MC_MODULATION_SINGLE_SHUNT;
+        constraints.alignment = MC_MODULATION_EDGE_ALIGNED;
         constraints.period_ticks = 1000;
         constraints.minimum_duty_ticks = 50;
         constraints.maximum_duty_ticks = 900;
@@ -178,19 +178,19 @@ TEST_F(SingleShunt, ColdAdmissionSelectsOnlyTheActualDcLinkProfile) {
     EXPECT_NE(example_motor_path_validate(&config, &context.stage), NX_SUCCESS);
 }
 TEST_F(SingleShunt, TwoRealActiveVectorsReconstructAndRetainTheSkewBound) {
-    nx_phase_current_t result{};
+    mc_phase_current_t result{};
     ASSERT_EQ(example_motor_path_sample(&context, &raw, &result), NX_SUCCESS);
     EXPECT_NEAR(result.phase_a[0], -0.01F, 0.000001F);
     EXPECT_NEAR(result.phase_a[1], -0.01F, 0.000001F);
     EXPECT_NEAR(result.phase_a[2], 0.02F, 0.000001F);
     EXPECT_EQ(result.measured_mask, 3);
     EXPECT_EQ(result.reconstructed_mask, 4);
-    EXPECT_EQ(result.timing, NX_CURRENT_APERTURES_BOUNDED);
+    EXPECT_EQ(result.timing, MC_CURRENT_APERTURES_BOUNDED);
     EXPECT_EQ(result.reference_tick, 300U);
     EXPECT_EQ(result.skew_ticks, 203U);
 }
 TEST_F(SingleShunt, WrongAdoptedMappingCannotBeTreatedAsARealCurrent) {
-    nx_phase_current_t result{};
+    mc_phase_current_t result{};
     result.reference_tick = 77;
     capture.switching_vector[1] = 4;
     EXPECT_NE(example_motor_path_sample(&context, &raw, &result), NX_SUCCESS);
@@ -201,7 +201,7 @@ TEST_F(SingleShunt, WrongAdoptedMappingCannotBeTreatedAsARealCurrent) {
     EXPECT_EQ(result.reference_tick, 77U);
 }
 TEST_F(SingleShunt, MissingOrMixedPhaseCaptureAndExcessSkewAreRejected) {
-    nx_phase_current_t result{};
+    mc_phase_current_t result{};
     raw.dc = nullptr;
     EXPECT_NE(example_motor_path_sample(&context, &raw, &result), NX_SUCCESS);
     raw.dc = &capture;
@@ -213,10 +213,10 @@ TEST_F(SingleShunt, MissingOrMixedPhaseCaptureAndExcessSkewAreRejected) {
 }
 TEST_F(SingleShunt, PlannerRetainsTheWholeAdoptableDescriptorInTheLoan) {
     context.fast.active.generation = 2;
-    nx_modulation_output_t actual{}, expected{};
+    mc_modulation_output_t actual{}, expected{};
     nx_power_stage_plan_t plan{};
-    const nx_motor_ab_t voltage{2, 1};
-    ASSERT_EQ(nx_modulation_bus_plan(&constraints, voltage, 24, &expected),
+    const mc_motor_ab_t voltage{2, 1};
+    ASSERT_EQ(mc_modulation_bus_plan(&constraints, voltage, 24, &expected),
               NX_SUCCESS);
     ASSERT_EQ(example_motor_path_plan(&context, &constraints, voltage, 24,
                                       &actual, &plan),
@@ -238,7 +238,7 @@ TEST_F(SingleShunt, PlannerRetainsTheWholeAdoptableDescriptorInTheLoan) {
 TEST_F(SingleShunt, ZeroVoltageNeverInventsAnObservableSteadyCurrentCycle) {
     context.fast.active.generation = 2;
     const auto saved = context.dc_plan;
-    nx_modulation_output_t modulation{};
+    mc_modulation_output_t modulation{};
     nx_power_stage_plan_t plan{};
     plan.sequence = 77;
     EXPECT_EQ(example_motor_path_plan(&context, &constraints, {0, 0}, 24,
@@ -252,8 +252,8 @@ TEST_F(SingleShunt, PlannerQualifiesTheProvidersRoundedWholeScanSpan) {
     context.stage.tick_hz = 8000000;
     context.stage.conversion_ticks = 24;
     constraints.conversion_ticks = 24;
-    nx_modulation_output_t measured{};
-    ASSERT_EQ(nx_modulation_bus_plan(&constraints, {2, 1}, 24, &measured),
+    mc_modulation_output_t measured{};
+    ASSERT_EQ(mc_modulation_bus_plan(&constraints, {2, 1}, 24, &measured),
               NX_SUCCESS);
     const auto separation = measured.samples[1].tick - measured.samples[0].tick;
     ASSERT_NE(separation % 8U, 0U);
@@ -265,7 +265,7 @@ TEST_F(SingleShunt, PlannerQualifiesTheProvidersRoundedWholeScanSpan) {
 }
 TEST_F(SingleShunt, OnlyTheExplicitFiniteBootstrapMayReplaceTheZeroRequest) {
     context.fast.active.generation = 1;
-    nx_modulation_output_t modulation{};
+    mc_modulation_output_t modulation{};
     nx_power_stage_plan_t plan{};
     ASSERT_EQ(example_motor_path_plan(&context, &constraints, {0, 0}, 24,
                                       &modulation, &plan),

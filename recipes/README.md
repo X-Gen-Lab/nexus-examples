@@ -17,6 +17,7 @@
 | 双轮差速闭环 | [differential_drive](control/differential_drive/README.md) | 轮径、轮距、完整命令与反馈；当前为独立 DC 模型的 Native SIL |
 | 单轴位置／速度／电流 | [servo_axis](control/servo_axis/README.md) | 参数、负载和停止策略；当前为带载 DC 模型的软件闭环 |
 | 升降轴与回零 | [lift_axis](control/lift_axis/README.md) | 独立承重、实际闸状态及有限回零；当前只运行机械模型 |
+| 固定量化推理 | [inference](inference/README.md) | 模型与量化范围、上游内核锁和执行预算 |
 | 有限 CiA 402 PV 主机 | [drive_host](network/drive_host/README.md) | 显式节点、缩放和授权；默认只演示编码，不打开 CAN |
 | CiA 402 从站到实际电机链 | [cia402_motor](network/cia402_motor/README.md) | 原始 receipt、有限授权和实际连续反馈；不以协议使能代替 commissioning |
 

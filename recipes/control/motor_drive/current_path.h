@@ -33,7 +33,7 @@ example_motor_path_validate(const example_motor_drive_config_t* config,
 nx_result_t
 example_motor_path_sample(const example_motor_drive_context_t* context,
                           const nx_power_stage_sample_t* raw,
-                          nx_phase_current_t* current);
+                          mc_phase_current_t* current);
 
 /** \brief Produce complete PWM/capture group and final quantized voltage.
  * \param[in,out] context: Owns any descriptor retained until provider copy.
@@ -45,9 +45,9 @@ example_motor_path_sample(const example_motor_drive_context_t* context,
  * \return SUCCESS or exact planner/profile failure, never a partial plan.
  */
 nx_result_t example_motor_path_plan(example_motor_drive_context_t* context,
-                                    const nx_modulation_config_t* constraints,
-                                    nx_motor_ab_t requested, float bus_v,
-                                    nx_modulation_output_t* modulation,
+                                    const mc_modulation_config_t* constraints,
+                                    mc_motor_ab_t requested, float bus_v,
+                                    mc_modulation_output_t* modulation,
                                     nx_power_stage_plan_t* plan);
 
 /** \brief Initialize a selected finite session's first complete output plan.
@@ -58,7 +58,7 @@ nx_result_t example_motor_path_plan(example_motor_drive_context_t* context,
  */
 nx_result_t
 example_motor_path_initial(example_motor_drive_context_t* context,
-                           const nx_modulation_config_t* constraints,
+                           const mc_modulation_config_t* constraints,
                            nx_power_stage_plan_t* plan);
 
 #ifdef __cplusplus

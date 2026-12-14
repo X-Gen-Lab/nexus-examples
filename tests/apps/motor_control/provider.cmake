@@ -15,7 +15,7 @@ if(NOT EXISTS "${NEXUS_SOURCE}/.git" OR CMAKE_CROSSCOMPILING)
     )
 endif()
 set(_motor_soc "${NEXUS_SOURCE}/soc/stm32/stm32f4")
-set(_motor_model "${NEXUS_SOURCE}/tests/google/soc")
+set(_motor_model "${NEXUS_SOURCE}/tests/behavior/soc/stm32/stm32f4/timer")
 include("${NEXUS_SOURCE}/tests/cmake/CMSISHostModel.cmake")
 include("${NEXUS_SOURCE}/cmake/platform/CMSISCore.cmake")
 include("${_motor_soc}/sdk/STM32Official.cmake")
@@ -53,7 +53,7 @@ target_link_libraries(
         GTest::gmock_main
         nexus_owned_warnings
         nexus_build_options
-        Nexus::IOStream
+        Nexus::IOFrameStream
         Nexus::Arch
 )
 function(_example_motor_provider_inputs target)

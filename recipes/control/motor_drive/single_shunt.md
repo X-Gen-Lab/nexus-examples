@@ -22,9 +22,10 @@
 独立母线电压来源与 DC 分流电流不是同一测量。
 
 当前无相移的边沿 PWM 在等 duty 时没有两个独立有效矢量，不能用零电压建立
-首次采样。产品必须完成真实投入资格，显式设置 `commissioned=true`、有限启动
-预算、非零 `bootstrap_voltage_ab` 和 `bootstrap_bus_voltage_v`。后者是产品提供的
-投入阶段母线参考，不能称为本组件实测值。默认均为零，拒绝隐含激励。
+首次采样。产品必须另行完成真实投入资格，包括[主栈与抢占验证](station.md#主栈与抢占)，
+并提供有限启动预算、非零 `bootstrap_voltage_ab` 和 `bootstrap_bus_voltage_v`。
+后者是产品提供的投入阶段母线参考。`example_motor_drive_reference()` 将两项置零，
+单电阻示例的 `main` 仅为软件配置填入演示值，始终保留 `commissioned=false`。
 
 首计划按该明确电压产生可观测 PWM。参考 generation 1 的有限投入阶段也使用
 该明确电压，并把最终量化电压回送 tracking；实际快环仍检查启动期限。

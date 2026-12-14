@@ -21,14 +21,14 @@ example_drive_config_t control_config() {
     result.track_m = 0.4F;
     result.wheel_limit_rad_s = 10;
     result.command_lifetime_us = 30000;
-    result.axis = {1, 1, 2000, 2000, NX_AXIS_INHIBIT_AFTER_DWELL};
-    result.parameters = {1,   0.8F,  8,    20,    8,     2,     8, 10,
+    result.axis = {1, 1, 2000, 2000, MC_AXIS_INHIBIT_AFTER_DWELL};
+    result.parameters = {1,   0.8F,  8,    8,     2,     8,     10,
                          100, -1000, 1000, 0.01F, 0.05F, 10000, 0};
     result.current_pi = {2, 2000, 0, 0, -24, 24, -24, 24};
     return result;
 }
 
-nx_axis_feedback_t feedback(uint32_t sequence, nx_time_us_t now,
+mc_axis_feedback_t feedback(uint32_t sequence, nx_time_us_t now,
                             float position = 0, float velocity = 0) {
     return {1, 1, sequence, now - 1000, now, position, velocity, true};
 }
@@ -36,7 +36,7 @@ nx_axis_feedback_t feedback(uint32_t sequence, nx_time_us_t now,
 class DriveControl : public testing::Test {
   protected:
     example_drive_t drive = {};
-    std::array<nx_axis_feedback_t, 2> samples = {feedback(1, 1000),
+    std::array<mc_axis_feedback_t, 2> samples = {feedback(1, 1000),
                                                  feedback(1, 1000)};
     void SetUp() override {
         const auto config = control_config();
@@ -81,8 +81,8 @@ TEST_F(DriveControl, DuplicateCannotRenewAuthorityAndExpiryIsInclusive) {
     cycle(31000, &observation);
     EXPECT_TRUE(observation.axis[0].command_expired);
     EXPECT_TRUE(observation.axis[1].command_expired);
-    EXPECT_NE(observation.axis[0].state, NX_AXIS_RUNNING);
-    EXPECT_NE(observation.axis[1].state, NX_AXIS_RUNNING);
+    EXPECT_NE(observation.axis[0].state, MC_AXIS_RUNNING);
+    EXPECT_NE(observation.axis[1].state, MC_AXIS_RUNNING);
 }
 
 TEST_F(DriveControl, DelayedParsingDoesNotReplaceTheOriginalReceipt) {
@@ -94,7 +94,7 @@ TEST_F(DriveControl, DelayedParsingDoesNotReplaceTheOriginalReceipt) {
 
 TEST_F(DriveControl, InvalidSecondAxisCannotPartiallyReplaceTheGroup) {
     const example_drive_command_t command = {1, 1, 1, 1000, 0.6F, 0};
-    drive.axis[1].state = NX_AXIS_FAULT;
+    drive.axis[1].state = MC_AXIS_FAULT;
     const auto before = drive;
     EXPECT_NE(example_drive_accept(&drive, &command, 1000), NX_SUCCESS);
     EXPECT_EQ(std::memcmp(&drive, &before, sizeof(drive)), 0);

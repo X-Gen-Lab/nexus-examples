@@ -16,7 +16,7 @@ set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(
     Nexus
-    0.3.0
+    1.0.0
     EXACT
     CONFIG
     REQUIRED
@@ -40,7 +40,7 @@ nexus_add_firmware(managed_gateway_f407 SOURCES
     "${gateway}/gateway_delivery.c" "${gateway}/gateway_managed.c"
     "${network}/route_reference.c" "${network}/delivery_reference.c"
     LIBRARIES Nexus::LwIPManagedTCPStorage Nexus::LwIPManagedServicesStorage
-        Nexus::TLSStorage Nexus::CoreMQTTStorage Nexus::FlashDB Nexus::Algorithms
+        Nexus::TLSStorage Nexus::CoreMQTTStorage Nexus::FlashDB Nexus::AlgorithmsEndian
         Nexus::WallClock Nexus::IOWatchdog
 )
 target_include_directories(

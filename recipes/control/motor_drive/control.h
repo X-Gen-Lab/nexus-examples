@@ -10,11 +10,11 @@
 #define EXAMPLE_MOTOR_DRIVE_CONTROL_H
 
 #include "bus.h"
+#include "motion/current.h"
+#include "motion/drive.h"
+#include "motion/modulation.h"
+#include "motion/motor.h"
 #include "nexus/algorithms/motion.h"
-#include "nexus/control/current.h"
-#include "nexus/control/drive.h"
-#include "nexus/control/modulation.h"
-#include "nexus/control/motor.h"
 #include "nexus/io/power_stage.h"
 #include "observation.h"
 #include "rotor.h"
@@ -32,12 +32,12 @@ extern "C" {
  *       until the session is joined; IRQ exclusively consumes each handoff.
  */
 typedef struct {
-    nx_motor_config_t motor;
-    nx_axis_config_t axis;
-    nx_axis_parameters_t axis_parameters;
-    nx_modulation_topology_t topology;
+    mc_motor_config_t motor;
+    mc_axis_config_t axis;
+    mc_axis_parameters_t axis_parameters;
+    mc_modulation_topology_t topology;
     uint8_t phase_samples;
-    nx_motor_ab_t bootstrap_voltage_ab;
+    mc_motor_ab_t bootstrap_voltage_ab;
     float bootstrap_bus_voltage_v;
     float current_zero_code[3];
     float current_a_per_code[3];
@@ -46,7 +46,7 @@ typedef struct {
     float initial_mechanical_angle_rad;
     float id_a;
     float iq_a;
-    nx_axis_mode_t initial_mode;
+    mc_axis_mode_t initial_mode;
     float initial_position_rad;
     float initial_velocity_rad_s;
     uint32_t maximum_encoder_delta;
@@ -70,13 +70,13 @@ typedef struct {
 typedef struct {
     const example_motor_drive_config_t* config;
     nx_power_stage_state_t stage;
-    nx_drive_t fast;
-    nx_current_calibration_t calibration;
-    nx_drive_feedback_sampler_t feedback_sampler;
-    nx_drive_feedback_queue_t* feedback;
+    mc_drive_t fast;
+    mc_current_calibration_t calibration;
+    mc_drive_feedback_sampler_t feedback_sampler;
+    mc_drive_feedback_queue_t* feedback;
     nx_encoder_tracker_t encoder;
     example_motor_observations_t* observations;
-    nx_motor_voltage_t last_plan;
+    mc_motor_voltage_t last_plan;
     nx_power_stage_dc_plan_t dc_plan;
     nx_time_us_t last_angle_at;
     uint64_t last_sequence;
@@ -92,7 +92,7 @@ typedef struct {
  *       queue is cleared. Only a later finite profile may relax this range.
  */
 typedef struct {
-    nx_axis_limits_t current;
+    mc_axis_limits_t current;
     nx_time_us_t sampled_at;
     nx_time_us_t valid_until;
     uint64_t epoch;
@@ -107,13 +107,13 @@ typedef struct {
     nx_power_stage_session_t session;
     example_motor_observations_t observations;
     example_motor_drive_context_t context;
-    nx_axis_t axis;
-    nx_drive_references_t references;
-    nx_drive_reference_t reference_slots[4];
-    nx_drive_feedback_queue_t feedback;
-    nx_drive_feedback_t feedback_slots[4];
-    nx_drive_feedback_t last_feedback;
-    nx_axis_output_t axis_output;
+    mc_axis_t axis;
+    mc_drive_references_t references;
+    mc_drive_reference_t reference_slots[4];
+    mc_drive_feedback_queue_t feedback;
+    mc_drive_feedback_t feedback_slots[4];
+    mc_drive_feedback_t last_feedback;
+    mc_axis_output_t axis_output;
     example_motor_drive_limits_t limits;
     nx_time_us_t last_reference_until;
     uint32_t reference_generation;
@@ -143,7 +143,7 @@ example_motor_drive_config_t example_motor_drive_reference(void);
  * \note Task only. Admission is not IRQ adoption or physical motion.
  */
 nx_result_t example_motor_drive_accept(example_motor_drive_t* drive,
-                                       const nx_axis_command_t* command,
+                                       const mc_axis_command_t* command,
                                        nx_time_us_t now);
 
 /** \brief Stage a complete qualified range for subsequent outer-loop steps.

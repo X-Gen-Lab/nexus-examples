@@ -1,12 +1,14 @@
 # PMSM 电流与轴控制组合
 
-本配方通过强类型 factory 获取 PowerStage，显式连接实际 Axis、DriveControl、
-CurrentControl、MotorControl 和 ModulationControl。应用拥有参数、参考与反馈存储、
+本配方通过强类型 factory 获取 PowerStage，显式连接[示例控制代码](../motion/)中的
+轴控制、驱动、电流换算、电机电压计算和调制。应用拥有参数、参考与反馈存储、
 外环执行和退出；平台 provider 独占选定 PWM、ADC、触发和 IRQ。
 
-默认 `example_motor_drive_reference()` 返回 `commissioned=false`。主程序完成平台
-冷态启动与配置检查后，在 PowerStage 会话准入前拒绝激励。数值示例不是功率板
-标定、相序或电角对齐证明。
+相电流、单电阻和可选 RTT 的 ARM 入口均保留 `commissioned=false`。
+`example_motor_drive_reference()` 只提供软件参考值。主程序完成冷态启动与配置
+检查后，在 PowerStage 会话准入前拒绝激励。两份 TOML 的 2048 B 主栈仅用于
+冷态检查。**请勿直接改变该标志启用功率级**。产品必须重新选择栈容量、确认
+标定和转子初始相位，并按[工装记录](station.md#主栈与抢占)验证中断抢占余量。
 
 ```mermaid
 flowchart LR
@@ -26,6 +28,8 @@ flowchart LR
 ## 单一配置与执行者
 
 `example_motor_drive_config_t` 保存不变的电机、Axis、调制、标定、角度与期限配置。
+初始化时配置、PowerStage 端口和外部交接队列须与实例分离。应用先完成校准、轴、
+电机和编码器检查，再原地初始化已结清并排空的实例。拒绝时保留原有状态。
 配置位于 IRQ 借用 context 外；Task 和 IRQ 只读它，运行期间不得逐字段修改。
 初始化后的 owner、port、配置关联队列与其存储不得搬移；全部存活到会话结清。
 算法、编码器与 feedback sampler 由 IRQ 独占；Task 只操作自己拥有的 Axis、队列、
@@ -140,12 +144,18 @@ ABI 为 12 字节；该全拓扑示例的 owner 存储另含队列与控制对�
 消费者链接两叶时拒绝生成，不能依靠静态 archive 的同名符号检查布局冲突。
 观察可以按值复制，不能在 Task 解引用原始 callback 或算法 context 的指针。
 
-本轮 ARM ABI 的 phase record 为 152 B、single record 为 192 B：只有 single 的
-四槽 channel 增加 160 B，main 最近快照再增加 40 B。phase 应用状态保持 3072 B；
-single 为 3232 B。可选 telemetry 状态为 160 B，未引用该叶时不进入镜像。完整
-上述对象布局不含栈和 RTT 上游存储；完整资源报告 `bin/*.resources.json` 已包含
-所选镜像的栈预留和实际链接存储，以报告总数为准，不能重复加 MSP。静态布局不是
-栈峰值、MCU WCET 或物理性能测量。
+在 F407 Release 构建中，`arm-none-eabi-nm --print-size --radix=d` 给出的单实例
+尺寸如下。默认入口保存最近一条观察记录，启用 RTT 时改为保存遥测状态。
+
+| ELF 符号 | 相电流 | 单电阻 |
+| --- | ---: | ---: |
+| `s_drive`，含四槽观察队列 | 3040 B | 3200 B |
+| `s_latest`，默认入口 | 152 B | 192 B |
+| `s_telemetry`，仅显式 RTT | 160 B | 160 B |
+
+单电阻路径每条记录增加 40 B，四槽共增加 160 B。表中不含栈和 RTT 上游存储。
+资源报告 `bin/*.resources.json` 已包含所选镜像的栈预留和实际链接存储，
+以报告总数为准，不能重复加 MSP。栈峰值、MCU WCET 和物理性能需独立测量。
 
 默认 main 仍只保留最近观察，不激励未 commissioning 的功率级。显式配置
 `-DEXAMPLE_MOTOR_RTT=ON` 才链接并初始化 SEGGER RTT 通道 1：512 B uplink、16 B

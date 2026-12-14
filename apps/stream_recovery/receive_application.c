@@ -74,7 +74,10 @@ nx_result_t example_receive_stop(const nx_uart_port_t* uart,
         if (result != NX_ERROR_BUSY) {
             return result;
         }
-        nx_uart_port_service(uart);
+        result = nx_uart_port_service(uart);
+        if (result != NX_SUCCESS) {
+            return result;
+        }
         nx_result_t consumed = example_receive_consume(stream, consumer, false);
         if (consumed != NX_SUCCESS) {
             return consumed;

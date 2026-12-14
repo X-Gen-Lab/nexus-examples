@@ -10,7 +10,11 @@ target_compile_definitions(
 )
 target_link_libraries(
     continuous_rx_policy_test
-    PRIVATE Nexus::IO nexus_owned_warnings nexus_build_options
+    PRIVATE
+        Nexus::IOUART
+        Nexus::IOStream
+        nexus_owned_warnings
+        nexus_build_options
 )
 add_executable(
     continuous_rx_test
@@ -25,7 +29,12 @@ target_compile_features(continuous_rx_test PRIVATE cxx_std_17)
 set_target_properties(continuous_rx_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     continuous_rx_test
-    PRIVATE Nexus::IO GTest::gmock_main nexus_owned_warnings nexus_build_options
+    PRIVATE
+        Nexus::IOUART
+        Nexus::IOStream
+        GTest::gmock_main
+        nexus_owned_warnings
+        nexus_build_options
 )
 add_test(
     NAME continuous_rx_google

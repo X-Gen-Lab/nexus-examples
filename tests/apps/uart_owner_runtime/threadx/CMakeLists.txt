@@ -10,7 +10,7 @@ get_filename_component(
     "${CMAKE_CURRENT_LIST_DIR}/../../../.."
     ABSOLUTE
 )
-find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
+find_package(Nexus 1.0.0 EXACT CONFIG REQUIRED)
 nexus_add_platform(ASSEMBLY "${CMAKE_CURRENT_LIST_DIR}/assembly.toml")
 include("${examples_root}/tests/cmake/GoogleTest.cmake")
 examples_host_google_test()

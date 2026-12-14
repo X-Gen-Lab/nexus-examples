@@ -18,6 +18,7 @@ set_target_properties(network_gateway_main_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     network_gateway_main_test
     PRIVATE
+        Nexus::CoreTime
         Nexus::LwIPStorage
         Nexus::LwIPTCPStorage
         Nexus::TLSStorage

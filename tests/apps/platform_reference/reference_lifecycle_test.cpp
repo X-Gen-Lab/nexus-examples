@@ -70,7 +70,7 @@ class ActiveReference : public testing::Test {
 
     void TearDown() override {
         nx_native_uart_model_fault(port, false, false);
-        nx_uart_port_service(port);
+        EXPECT_EQ(nx_uart_port_service(port), NX_SUCCESS);
         EXPECT_EQ(nx_platform_stop(), NX_SUCCESS);
     }
 };
@@ -124,7 +124,7 @@ TEST_F(ActiveReference, BusyStopRetainsBorrowUntilOwnerContinuesService) {
     EXPECT_EQ(nx_platform_stop_diagnosed(&diagnostic), NX_ERROR_BUSY);
     EXPECT_EQ(diagnostic.controller_index, retained.controller_index);
     nx_native_uart_model_fault(port, false, false);
-    nx_uart_port_service(port);
+    EXPECT_EQ(nx_uart_port_service(port), NX_SUCCESS);
     ASSERT_EQ(nx_request_state(&request.base), NX_REQUEST_SETTLED);
     ASSERT_EQ(nx_request_result(&request.base, &result, &transferred),
               NX_SUCCESS);

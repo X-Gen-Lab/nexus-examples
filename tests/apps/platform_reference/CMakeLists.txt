@@ -12,7 +12,11 @@ target_compile_features(reference_rx_policy_test PRIVATE cxx_std_17)
 set_target_properties(reference_rx_policy_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     reference_rx_policy_test
-    PRIVATE Nexus::IO GTest::gmock_main nexus_owned_warnings nexus_build_options
+    PRIVATE
+        Nexus::IOUART
+        GTest::gmock_main
+        nexus_owned_warnings
+        nexus_build_options
 )
 add_test(
     NAME reference_rx_policy_google
@@ -71,7 +75,12 @@ target_compile_features(finite_uart_test PRIVATE cxx_std_17)
 set_target_properties(finite_uart_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     finite_uart_test
-    PRIVATE Nexus::IO GTest::gmock_main nexus_owned_warnings nexus_build_options
+    PRIVATE
+        Nexus::IOUART
+        Nexus::CoreTime
+        GTest::gmock_main
+        nexus_owned_warnings
+        nexus_build_options
 )
 add_test(
     NAME finite_uart_google

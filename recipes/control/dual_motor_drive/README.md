@@ -1,7 +1,7 @@
 # 双 PMSM 完整软件控制链
 
 本配方运行两个独立的 PMSM 平均电气／机械模型，控制器只读取量化 ADC 与编码器。
-实际执行 `Axis → DriveControl → CurrentControl → MotorControl → ModulationControl`
+实际执行轴控制、驱动、电流换算、电机电压计算和调制
 以及公共 PowerStage 会话，支持电流、速度和位置模式。它是 Native 软件参考，
 不是两个 DC 电机标量 PI，也不建立 STM32F4 共享 ADC 的物理资格。
 
@@ -36,7 +36,8 @@ flowchart LR
 
 ## 配置和运行
 
-工作目录为 `nexus-examples`，先准备包含本轮控制组件的 Nexus Source SDK：
+从 `nexus-examples` 根目录使用已安装的 Nexus 1.0.0 Source SDK 构建。
+[示例控制代码](../motion/)随本仓源文件一起编译。
 
 ```sh
 cmake -S recipes/control/dual_motor_drive -B build/dual-pmsm -G Ninja \
@@ -50,7 +51,7 @@ ctest --test-dir build/dual-pmsm --output-on-failure
 VELOCITY、POSITION，施加单轴 Task 暂停、ADC 饱和或有限受控停止。
 
 设置 `bus_limits_at_us` 可启用 Task 共母线预算。策略调用真实
-`nx_drive_bus_limit()`，分别预留双轴消费和回生，再将对称电流范围提交实际 Axis。
+`mc_drive_bus_limit()`，分别预留双轴消费和回生，再将对称电流范围提交实际 Axis。
 这是保守示例：仅准入 `Id=0`；`power_bound_w_per_a` 是产品必须确认的所选工况
 功率上界系数，不是把相电流当作母线电流。两个方向不按相反功率相抵。
 默认软件参考 20 W/A 是模型常数，不是电机硬件标定。

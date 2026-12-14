@@ -2,7 +2,7 @@
 # Author: Nexus Team
 cmake_minimum_required(VERSION 3.31)
 project(cross_vendor_eeprom LANGUAGES C ASM)
-find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
+find_package(Nexus 1.0.0 EXACT CONFIG REQUIRED)
 if(NOT NEXUS_ASSEMBLY_FILE)
     message(FATAL_ERROR "Select one AT24C02 assembly in NEXUS_ASSEMBLY_FILE")
 endif()

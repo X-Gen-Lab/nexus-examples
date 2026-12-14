@@ -11,7 +11,14 @@ target_compile_definitions(
 )
 target_link_libraries(
     block_acquisition_policy_test
-    PRIVATE Nexus::IO nexus_owned_warnings nexus_build_options
+    PRIVATE
+        Nexus::IOADC
+        Nexus::IOAudio
+        Nexus::IOStream
+        Nexus::CoreTime
+        Nexus::CoreRequest
+        nexus_owned_warnings
+        nexus_build_options
 )
 add_executable(
     block_acquisition_test
@@ -26,7 +33,15 @@ target_compile_features(block_acquisition_test PRIVATE cxx_std_17)
 set_target_properties(block_acquisition_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     block_acquisition_test
-    PRIVATE Nexus::IO GTest::gmock_main nexus_owned_warnings nexus_build_options
+    PRIVATE
+        Nexus::IOADC
+        Nexus::IOAudio
+        Nexus::IOStream
+        Nexus::CoreTime
+        Nexus::CoreRequest
+        GTest::gmock_main
+        nexus_owned_warnings
+        nexus_build_options
 )
 add_test(
     NAME block_acquisition_google

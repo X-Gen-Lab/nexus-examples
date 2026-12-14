@@ -18,8 +18,8 @@ class ExplicitPlatformEntryTests(unittest.TestCase):
             (directory / "CMakeLists.txt").write_text(
                 'cmake_minimum_required(VERSION 3.31)\n'
                 'project(motor_layout_contract LANGUAGES C)\n'
-                'foreach(name Core Arch DriveControl CurrentControl ModulationControl '
-                'IOPowerStage Algorithms AS5047P INA226)\n'
+                'foreach(name CoreTypes CoreTime Arch AlgorithmsMotion '
+                'IOPowerStage AS5047P INA226)\n'
                 '  add_library(Nexus::${name} INTERFACE IMPORTED)\n'
                 'endforeach()\n'
                 'add_library(nexus_owned_warnings INTERFACE)\n'
@@ -61,7 +61,7 @@ class ExplicitPlatformEntryTests(unittest.TestCase):
             (sdk / "CMakeLists.txt").write_text(
                 'message(FATAL_ERROR "The consumer entered the SDK developer project")\n')
             (package / "NexusConfigVersion.cmake").write_text(
-                'set(PACKAGE_VERSION "0.3.0")\n'
+                'set(PACKAGE_VERSION "1.0.0")\n'
                 'set(PACKAGE_VERSION_COMPATIBLE TRUE)\n'
                 'set(PACKAGE_VERSION_EXACT TRUE)\n')
             (package / "NexusConfig.cmake").write_text(

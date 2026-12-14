@@ -9,9 +9,11 @@
 #include "as5047p_wire.h"
 #include "control.h"
 #include "observation.h"
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <gtest/gtest.h>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -94,8 +96,8 @@ const nx_power_stage_ops_t operations = {Stage::start, Stage::service,
 
 example_motor_drive_config_t configuration() {
     auto config = example_motor_drive_reference();
-    config.motor = {7,   1, 0, 1000, 1100, 100, 1100, 0,    2,    100, 2,
-                    100, 3, 5, 0.2F, 12,   10,  30,   0.9F, 0.3F, 100};
+    config.motor = {7, 1,   0, 1000, 1100, 100, 1100, 0,  2,    100,
+                    2, 100, 3, 5,    0.2F, 12,  10,   30, 0.9F, 100};
     for (size_t i = 0; i < 3; ++i) {
         config.current_zero_code[i] = 2048;
         config.current_a_per_code[i] = 0.01F;
@@ -108,6 +110,80 @@ example_motor_drive_config_t configuration() {
     config.startup_budget_us = 6000;
     config.commissioned = true;
     return config;
+}
+
+mc_motor_sample_t initial_sample(const mc_motor_config_t& config) {
+    mc_motor_sample_t sample{};
+    sample.valid = true;
+    sample.clock_domain = config.clock_domain;
+    sample.clock_epoch = config.clock_epoch;
+    sample.bus_voltage_v = 24.0F;
+    sample.sample_time_us = sample.angle_time_us = sample.observed_at_us =
+        1000U;
+    sample.apply_time_us = 1100U;
+    sample.sequence = 1U;
+    return sample;
+}
+
+TEST(MotorVoltage, TrackingOverflowKeepsPublishedPlanAndClosesAdmission) {
+    auto config = example_motor_drive_reference().motor;
+    config.clock_epoch = 9U;
+    config.nominal_period_us = config.maximum_gap_us = 100000U;
+    config.anti_windup_per_s = std::numeric_limits<float>::max();
+    mc_motor_t motor{};
+    ASSERT_EQ(mc_motor_initialize(&motor, &config), NX_SUCCESS);
+    const auto sample = initial_sample(config);
+    const mc_motor_reference_t reference{0.0F, 0.0F, 5000U};
+    mc_motor_voltage_t plan{};
+    ASSERT_EQ(mc_motor_voltage_step(&motor, &sample, &reference, &plan),
+              NX_SUCCESS);
+    ASSERT_TRUE(motor.track_pending);
+    const auto previous = motor;
+    EXPECT_EQ(mc_motor_track_voltage(&motor, sample.sequence, {11.0F, 0.0F}),
+              NX_ERROR_EXHAUSTED);
+    EXPECT_EQ(motor.fault, NX_ERROR_EXHAUSTED);
+    EXPECT_FALSE(motor.track_pending);
+    EXPECT_EQ(motor.integral_d_v, previous.integral_d_v);
+    EXPECT_EQ(motor.integral_q_v, previous.integral_q_v);
+    EXPECT_EQ(motor.last_planned_voltage.d, previous.last_planned_voltage.d);
+    EXPECT_EQ(motor.last_planned_voltage.q, previous.last_planned_voltage.q);
+    EXPECT_EQ(mc_motor_track_voltage(&motor, sample.sequence, {}),
+              NX_ERROR_STATE);
+}
+
+TEST(MotorVoltage, InvalidPlanRetainsIntegralsHistoryAndLastOutput) {
+    auto config = example_motor_drive_reference().motor;
+    config.clock_epoch = 9U;
+    config.kp_d = std::numeric_limits<float>::max();
+    mc_motor_t motor{};
+    ASSERT_EQ(mc_motor_initialize(&motor, &config), NX_SUCCESS);
+    auto sample = initial_sample(config);
+    mc_motor_reference_t reference{0.0F, 1.0F, 5000U};
+    mc_motor_voltage_t plan{};
+    ASSERT_EQ(mc_motor_voltage_step(&motor, &sample, &reference, &plan),
+              NX_SUCCESS);
+    ASSERT_NE(motor.integral_q_v, 0.0F);
+    const auto previous = motor;
+    const auto published = plan;
+
+    sample.sample_time_us = sample.angle_time_us = sample.observed_at_us =
+        1800U;
+    sample.apply_time_us = 1900U;
+    ++sample.sequence;
+    reference.id_a = 2.0F;
+    EXPECT_EQ(mc_motor_voltage_step(&motor, &sample, &reference, &plan),
+              NX_ERROR_EXHAUSTED);
+    EXPECT_EQ(motor.fault, NX_ERROR_EXHAUSTED);
+    EXPECT_FALSE(motor.track_pending);
+    EXPECT_EQ(motor.integral_d_v, previous.integral_d_v);
+    EXPECT_EQ(motor.integral_q_v, previous.integral_q_v);
+    EXPECT_EQ(motor.last_dt_s, previous.last_dt_s);
+    EXPECT_EQ(motor.last_sample_time_us, previous.last_sample_time_us);
+    EXPECT_EQ(motor.last_observed_at_us, previous.last_observed_at_us);
+    EXPECT_EQ(motor.last_sequence, previous.last_sequence);
+    EXPECT_EQ(plan.sequence, published.sequence);
+    EXPECT_EQ(plan.planned_voltage.q, published.planned_voltage.q);
+    EXPECT_EQ(plan.requested_voltage.d, published.requested_voltage.d);
 }
 
 class MotorDrive : public testing::Test {
@@ -287,8 +363,8 @@ TEST_F(MotorDrive, ShortNewCommandCannotHideOlderFastAuthorityFromBudget) {
     ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
     ASSERT_EQ(cycles(6), NX_SUCCESS);
     const auto old_expiry = drive.last_reference_until;
-    nx_axis_command_t short_command{};
-    short_command.mode = NX_AXIS_CURRENT;
+    mc_axis_command_t short_command{};
+    short_command.mode = MC_AXIS_CURRENT;
     short_command.clock_domain = 1;
     short_command.epoch = 9;
     short_command.sequence = 2;
@@ -322,8 +398,8 @@ TEST(MotorServoComposition, ReferenceIsUncommissionedAndMotionNeedsFeedback) {
     example_motor_drive_t drive{};
     ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
               NX_SUCCESS);
-    nx_axis_command_t command{};
-    command.mode = NX_AXIS_VELOCITY;
+    mc_axis_command_t command{};
+    command.mode = MC_AXIS_VELOCITY;
     command.clock_domain = 1;
     command.epoch = 9;
     command.sequence = 1;
@@ -338,7 +414,7 @@ TEST(MotorServoComposition, ReferenceIsUncommissionedAndMotionNeedsFeedback) {
 TEST_F(MotorDrive, ActualAxisVelocityDecisionReachesIrqCurrentReference) {
     auto config = example_motor_drive_reference();
     config.commissioned = true;
-    config.initial_mode = NX_AXIS_VELOCITY;
+    config.initial_mode = MC_AXIS_VELOCITY;
     config.initial_velocity_rad_s = 2;
     config.run_duration_us = 30000;
     ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
@@ -356,11 +432,28 @@ TEST_F(MotorDrive, ActualAxisVelocityDecisionReachesIrqCurrentReference) {
         sample.observed_at += 1000;
         sample.planned_apply_at += 1000;
     }
-    EXPECT_EQ(drive.axis_output.state, NX_AXIS_RUNNING);
+    EXPECT_EQ(drive.axis_output.state, MC_AXIS_RUNNING);
     EXPECT_GT(drive.axis_output.current_a, 0);
     EXPECT_GT(drive.context.fast.active.current.iq_a, 0);
     EXPECT_GT(drive.context.fast.active.generation, 1U);
     EXPECT_EQ(example_motor_drive_stop(&drive), NX_SUCCESS);
+}
+
+TEST_F(MotorDrive, JoinedConfigStorageCannotSupplyItsOwnReplacement) {
+    EXPECT_EQ(example_motor_drive_initialize(&drive, &port, &drive.config),
+              NX_ERROR_INVALID);
+    EXPECT_EQ(stage.calls, 0U);
+}
+
+TEST_F(MotorDrive, LateProfileRejectionPreservesTheJoinedDrive) {
+    auto config = configuration();
+    config.maximum_encoder_delta = 32768U;
+    std::array<unsigned char, sizeof(drive)> before{};
+    std::memcpy(before.data(), &drive, sizeof(drive));
+    EXPECT_EQ(example_motor_drive_initialize(&drive, &port, &config),
+              NX_ERROR_INVALID);
+    EXPECT_EQ(std::memcmp(before.data(), &drive, sizeof(drive)), 0);
+    EXPECT_EQ(stage.calls, 0U);
 }
 
 TEST_F(MotorDrive, MismatchedCalibrationCannotAcquirePower) {
@@ -376,7 +469,7 @@ TEST_F(MotorDrive, TwoMeasuredPhasesNeedNoInventedThirdSensorCalibration) {
     auto config = configuration();
     config.current_zero_code[2] = 0;
     config.current_a_per_code[2] = 0;
-    config.topology = NX_MODULATION_TWO_SHUNT;
+    config.topology = MC_MODULATION_TWO_SHUNT;
     config.phase_samples = 2;
     EXPECT_EQ(example_motor_drive_initialize(&drive, &port, &config),
               NX_SUCCESS);
@@ -384,7 +477,7 @@ TEST_F(MotorDrive, TwoMeasuredPhasesNeedNoInventedThirdSensorCalibration) {
 
 TEST_F(MotorDrive, ColdInvalidPositionFormatNeverAcquiresHardware) {
     auto config = configuration();
-    config.initial_mode = NX_AXIS_POSITION;
+    config.initial_mode = MC_AXIS_POSITION;
     config.initial_velocity_rad_s = 1;
     EXPECT_EQ(example_motor_drive_initialize(&drive, &port, &config),
               NX_ERROR_INVALID);
@@ -425,8 +518,8 @@ TEST_F(MotorDrive, RunningReferenceCannotOutliveOriginalMotionCommand) {
         sample.angle_at += 1000;
         sample.planned_apply_at += 1000;
     }
-    nx_axis_command_t command{};
-    command.mode = NX_AXIS_CURRENT;
+    mc_axis_command_t command{};
+    command.mode = MC_AXIS_CURRENT;
     command.clock_domain = 1;
     command.epoch = 9;
     command.sequence = 2;
@@ -446,7 +539,7 @@ TEST_F(MotorDrive, RunningReferenceCannotOutliveOriginalMotionCommand) {
     }
     const auto& published =
         drive.reference_slots[(drive.references.produced - 1U) & 3U];
-    ASSERT_EQ(drive.axis_output.state, NX_AXIS_RUNNING);
+    ASSERT_EQ(drive.axis_output.state, MC_AXIS_RUNNING);
     EXPECT_EQ(published.received_at, command.received_at);
     EXPECT_LE(published.current.valid_until_us, command.valid_until);
     EXPECT_EQ(example_motor_drive_stop(&drive), NX_SUCCESS);
@@ -634,7 +727,6 @@ TEST_F(MotorDrive, ZeroVoltageUsesTheActualAsymmetricHardwareWindow) {
 
 TEST_F(MotorDrive, CommonModeMappingPreservesTheLimitedVoltageDirection) {
     auto config = configuration();
-    config.motor.minimum_duty = 0.05F;
     config.motor.kp_q = 30;
     config.iq_a = 3;
     ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),

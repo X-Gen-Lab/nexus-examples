@@ -1,12 +1,17 @@
 # 固定量化图的软件参考
 
 本片段展示一个明确的三输入、四隐藏节点、二输出 C11 数值图，通过
-`Nexus::AlgorithmsCMSISNN` 实际执行锁定 CMSIS-NN 的 signed-int8 dense 内核。
+`arm_fully_connected_s8` 直接执行 CMSIS-NN 的 signed-int8 全连接内核。
 权重在源码中手工给定，用于检查量化、ReLU、串联和输出消费；它没有训练结果或
 真实产品分类准确率声明。模型、训练数据、物理特征和阈值仍属于外部产品。
 
-应用显式调用 `nexus_add_cmsis_nn()` 并链接 `Nexus::AlgorithmsCMSISNN`，编译
-`inference_reference.c`，包含本地公共头。三个输入是预先量化的数值，不直接表示
+按[根目录说明](../../README.md#维护本仓库)准备 Native 依赖。
+[推理测试](../../tests/apps/recipes/inference_reference.cmake)只给本例链接
+`example_inference_kernels`。配置时校验独立的 [CMSIS-NN 锁](../../dependencies/cmsis-nn.lock.json)、
+Gitlink、实际检出、选中源码与 Apache-2.0 许可证。此依赖由示例维护，平台 SDK
+不导出推理目标。
+
+三个输入是预先量化的数值，不直接表示
 电流、温度或振动单位。两个输出为 logits，较大者的索引为结果，相等时选择零；
 logits 及差值都不是概率。图中 multiplier 为 `INT32_MAX`、shift 为零，隐藏层
 限制到 0..127，输出限制到 -128..127，bias 使用累加器单位。

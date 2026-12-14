@@ -234,7 +234,11 @@ nx_result_t fifo_acquisition_step(fifo_acquisition_t* state, nx_time_us_t now) {
             state->service_times[state->service_count++] = now;
         }
     }
-    nx_uart_port_service(state->port);
+    nx_result_t progress = nx_uart_port_service(state->port);
+    if (progress != NX_SUCCESS) {
+        remember(state, progress);
+        begin_close(state, now);
+    }
     uint8_t bytes[32];
     size_t count = 0U;
     nx_result_t result =

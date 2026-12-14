@@ -56,6 +56,22 @@ class FiniteUart : public ::testing::Test {
     }
 };
 
+TEST_F(FiniteUart, DispatchFailurePreservesBorrowUntilObservedSettlement) {
+    auto incomplete = ops;
+    incomplete.service = nullptr;
+    port.ops = &incomplete;
+    accept();
+    EXPECT_EQ(example_finite_uart_step(&app), NX_ERROR_UNSUPPORTED);
+    EXPECT_TRUE(app.pending);
+    EXPECT_EQ(nx_request_state(&app.request.base), NX_REQUEST_ACTIVE);
+    EXPECT_CALL(ports, cancel(&app.request)).WillOnce(Return(NX_SUCCESS));
+    EXPECT_EQ(example_finite_uart_finish(&app), NX_ERROR_UNSUPPORTED);
+    EXPECT_TRUE(app.pending);
+    nx_request_settle(&app.request.base, NX_ERROR_CANCELLED, 0U);
+    EXPECT_EQ(example_finite_uart_step(&app), NX_ERROR_CANCELLED);
+    EXPECT_FALSE(app.pending);
+}
+
 TEST_F(FiniteUart, RejectsNonfiniteBudgetBeforeProviderAdmission) {
     EXPECT_EQ(example_finite_uart_start(&app, &port, bytes, sizeof(bytes),
                                         NX_DEADLINE_NEVER - 2U, 2U),

@@ -12,7 +12,14 @@ target_include_directories(
 )
 target_link_libraries(
     example_axis_control
-    PUBLIC Nexus::Algorithms Nexus::IOEncoder Nexus::IOPWMGroup Nexus::Settings
+    PUBLIC
+        Nexus::AlgorithmsCalibration
+        Nexus::AlgorithmsMotion
+        Nexus::AlgorithmsPID
+        Nexus::AlgorithmsEndian
+        Nexus::IOEncoder
+        Nexus::IOPWMGroup
+        Nexus::Settings
     PRIVATE nexus_owned_warnings nexus_build_options
 )
 add_executable(

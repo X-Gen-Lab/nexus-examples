@@ -31,7 +31,7 @@ TEST(DualPmsm, CurrentModeClosesPmsmDqLoopThroughAdcCodes) {
     experiment.duration_us = 30000;
     experiment.evaluation_start_us = 20000;
     for (auto& control : experiment.control) {
-        control.initial_mode = NX_AXIS_CURRENT;
+        control.initial_mode = MC_AXIS_CURRENT;
         control.initial_velocity_rad_s = 0;
         control.iq_a = 0.3F;
     }
@@ -47,7 +47,7 @@ TEST(DualPmsm, CurrentModeClosesPmsmDqLoopThroughAdcCodes) {
 TEST(DualPmsm, PositionLoopUsesActualQuantizedMechanicalFeedback) {
     auto experiment = example_dual_motor_reference();
     for (size_t axis = 0; axis < 2; ++axis) {
-        experiment.control[axis].initial_mode = NX_AXIS_POSITION;
+        experiment.control[axis].initial_mode = MC_AXIS_POSITION;
         experiment.control[axis].initial_velocity_rad_s = 0;
         experiment.control[axis].initial_position_rad =
             axis == 0 ? 0.5F : -0.3F;
@@ -105,7 +105,7 @@ TEST(DualPmsm, InhibitAfterDwellIsSuccessfulWithdrawalNotAnInventedFault) {
     auto experiment = example_dual_motor_reference();
     experiment.controlled_stop_at_us = 300000;
     for (auto& control : experiment.control) {
-        control.axis.stop_policy = NX_AXIS_INHIBIT_AFTER_DWELL;
+        control.axis.stop_policy = MC_AXIS_INHIBIT_AFTER_DWELL;
     }
     example_dual_motor_report_t report{};
     ASSERT_EQ(example_dual_motor_run(&experiment, &report), NX_SUCCESS);

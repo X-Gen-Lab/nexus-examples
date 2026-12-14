@@ -11,7 +11,7 @@
 nx_result_t
 example_motor_path_validate(const example_motor_drive_config_t* config,
                             const nx_power_stage_state_t* stage) {
-    if (config->topology == NX_MODULATION_SINGLE_SHUNT) {
+    if (config->topology == MC_MODULATION_SINGLE_SHUNT) {
         return NX_ERROR_UNSUPPORTED;
     }
     if (config->phase_samples < 2 || config->phase_samples > 3) {
@@ -25,7 +25,7 @@ example_motor_path_validate(const example_motor_drive_config_t* config,
 nx_result_t
 example_motor_path_sample(const example_motor_drive_context_t* context,
                           const nx_power_stage_sample_t* raw,
-                          nx_phase_current_t* current) {
+                          mc_phase_current_t* current) {
     if (raw->dc != NULL || raw->current_count < 2 || raw->current_count > 3) {
         return NX_ERROR_STATE;
     }
@@ -35,10 +35,10 @@ example_motor_path_sample(const example_motor_drive_context_t* context,
     if (scan_ticks > UINT32_MAX) {
         return NX_ERROR_EXHAUSTED;
     }
-    nx_current_capture_t capture = {
+    mc_current_capture_t capture = {
         .calibration_identity = context->config->calibration_identity,
         .calibration_revision = context->config->calibration_revision,
-        .timing = NX_CURRENT_APERTURES_BOUNDED,
+        .timing = MC_CURRENT_APERTURES_BOUNDED,
         .reference_tick = raw->trigger_ticks,
         .skew_bound_ticks = (uint32_t)scan_ticks,
         .measured_mask = raw->current_phase_mask,
@@ -53,12 +53,12 @@ example_motor_path_sample(const example_motor_drive_context_t* context,
     if (rank != raw->current_count) {
         return NX_ERROR_STATE;
     }
-    return nx_current_convert(&context->calibration, &capture, current);
+    return mc_current_convert(&context->calibration, &capture, current);
 }
 
 nx_result_t
 example_motor_path_initial(example_motor_drive_context_t* context,
-                           const nx_modulation_config_t* constraints,
+                           const mc_modulation_config_t* constraints,
                            nx_power_stage_plan_t* plan) {
     (void)constraints;
     const nx_power_stage_state_t* stage = &context->stage;
@@ -81,13 +81,13 @@ example_motor_path_initial(example_motor_drive_context_t* context,
 }
 
 nx_result_t example_motor_path_plan(example_motor_drive_context_t* context,
-                                    const nx_modulation_config_t* constraints,
-                                    nx_motor_ab_t requested, float bus_v,
-                                    nx_modulation_output_t* modulation,
+                                    const mc_modulation_config_t* constraints,
+                                    mc_motor_ab_t requested, float bus_v,
+                                    mc_modulation_output_t* modulation,
                                     nx_power_stage_plan_t* plan) {
     (void)context;
     const nx_result_t result =
-        nx_modulation_phase_plan(constraints, requested, bus_v, modulation);
+        mc_modulation_phase_plan(constraints, requested, bus_v, modulation);
     if (result != NX_SUCCESS) {
         return result;
     }

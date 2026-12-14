@@ -311,7 +311,10 @@ static nx_result_t quiesce_publishers(void* context) {
     for (size_t step = 0U;
          step < UART_STOP_SERVICE_LIMIT && nx_time_now_us() < deadline;
          ++step) {
-        nx_uart_port_service(port);
+        result = nx_uart_port_service(port);
+        if (result != NX_SUCCESS) {
+            return result;
+        }
         result = nx_uart_port_stop(port);
         if (result != NX_ERROR_BUSY) {
             break;

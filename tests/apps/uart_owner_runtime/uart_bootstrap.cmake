@@ -50,7 +50,7 @@ foreach(target IN ITEMS uart_bootstrap_main uart_bootstrap_test)
         PRIVATE
             "${uart_bootstrap_config}"
             "${NEXUS_SOURCE}/os/freertos/include"
-            "${NEXUS_SOURCE}/tests/contracts/os_freertos_runtime"
+            "${NEXUS_SOURCE}/tests/integration/kernels/os_freertos_runtime"
             "${NEXUS_SOURCE}/ext/freertos/include"
             "${NEXUS_SOURCE}/ext/freertos/portable/ThirdParty/GCC/Posix"
             "${PROJECT_SOURCE_DIR}/apps/uart_owner_runtime"

@@ -25,11 +25,12 @@ target_link_libraries(
         nexus_owned_warnings
         nexus_build_options
 )
+get_target_property(usb_nexus_source Nexus::Config NEXUS_SOURCE_DIR)
 add_test(
     NAME usb_configuration_google
     COMMAND
         "${Python3_EXECUTABLE}" -B "${usb_examples_root}/scripts/run_google.py"
-        --nexus-source "${NEXUS_SOURCE}" --binary
+        --nexus-source "${usb_nexus_source}" --binary
         "$<TARGET_FILE:usb_configuration_test>" --output
         "${CMAKE_CURRENT_BINARY_DIR}/usb-configuration-execution"
 )

@@ -58,9 +58,9 @@ int main(void) {
      * power-board calibration or proof of an initial rotor reference. */
     example_motor_drive_config_t selected = example_motor_drive_reference();
 #if defined(EXAMPLE_SINGLE_SHUNT)
-    selected.topology = NX_MODULATION_SINGLE_SHUNT;
+    selected.topology = MC_MODULATION_SINGLE_SHUNT;
     selected.phase_samples = 1;
-    selected.bootstrap_voltage_ab = (nx_motor_ab_t){2, 1};
+    selected.bootstrap_voltage_ab = (mc_motor_ab_t){2, 1};
     selected.bootstrap_bus_voltage_v = 24;
     selected.maximum_scan_span_us = 500;
     for (size_t phase = 1; phase < 3; ++phase) {

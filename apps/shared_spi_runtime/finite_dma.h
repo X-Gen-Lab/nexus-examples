@@ -66,7 +66,8 @@ nx_result_t example_finite_spi_start(example_finite_spi_t* app,
  *
  * \param[in,out] app: Original live single-executor state.
  *
- * \return BUSY while borrowed; otherwise the final result.
+ * \return BUSY or a dispatch error while pending. The final result is
+ *         valid only after pending clears.
  *
  * \note Task-only, bounded. A quarantined request remains pending; timeout or
  *       cancellation cannot authorize reclamation or another start.
@@ -87,7 +88,8 @@ nx_result_t example_finite_spi_request_stop(example_finite_spi_t* app);
  *
  * \param[in,out] app: State whose producers and external callers have joined.
  *
- * \return SUCCESS permits this example's port storage release; BUSY retains it.
+ * \return SUCCESS permits this example's port storage release. Any error
+ * retains it.
  *
  * \note Task-only, no loop. Platform stops separately after all its users join.
  *       Running OS infrastructure is subject to its own shutdown contract.

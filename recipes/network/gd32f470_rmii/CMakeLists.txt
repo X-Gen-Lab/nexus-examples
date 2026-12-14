@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.31)
 project(gd32f470_rmii_link LANGUAGES C ASM)
-find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
+find_package(Nexus 1.0.0 EXACT CONFIG REQUIRED)
 
 set(rmii_assembly
     "${Nexus_SOURCE_DIR}/tests/integration/assemblies/gd32f470_rmii/assembly.toml"

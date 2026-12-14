@@ -8,9 +8,9 @@
  */
 #include "industrial_application.h"
 #include "industrial_spi.h"
+#include "modbus_uart.h"
 #include "native/model.h"
 #include "nexus/arch/arch.h"
-#include "nexus/components/modbus_rtu.h"
 #include "nexus/components/settings.h"
 #include "nexus/os/storage.h"
 #include "nexus_bindings.h"
@@ -37,12 +37,10 @@ typedef struct {
     nx_task_t worker;
     uint32_t worker_exit;
     nx_modbus_rtu_t modbus;
-    nx_uart_tx_request_t transmit;
+    example_modbus_uart_t transport;
     uint16_t values[8];
     uint32_t period_us;
     uint32_t watchdog_min_us;
-    bool transmitting;
-    bool direction_tx;
     bool changed_open;
     bool owner_event_open;
     bool owner_open;
@@ -109,62 +107,6 @@ static void owner_entry(void* context) {
     }
 }
 
-static bool direction(void* context, bool transmit) {
-    application_t* app = context;
-    if (!transmit && app->transmitting) {
-        return false;
-    }
-    app->direction_tx = transmit;
-    return true;
-}
-static bool write_bytes(void* context, const uint8_t* bytes, size_t length,
-                        uint64_t deadline) {
-    application_t* app = context;
-    if (!app->direction_tx || app->transmitting ||
-        nx_uart_tx_prepare(&app->transmit, bytes, length, deadline) !=
-            NX_SUCCESS) {
-        return false;
-    }
-    app->transmitting =
-        nx_uart_port_submit(nx_factory_uart_ref(NX_UART_REF_CONSOLE),
-                            &app->transmit) == NX_SUCCESS;
-    return app->transmitting;
-}
-
-/** \brief Sole UART owner performs bounded service; no hidden TX worker. */
-static bool settle_uart(application_t* app, nx_time_us_t deadline) {
-    while (nx_request_state(&app->transmit.base) != NX_REQUEST_SETTLED) {
-        nx_uart_port_service(nx_factory_uart_ref(NX_UART_REF_CONSOLE));
-        if (nx_request_state(&app->transmit.base) == NX_REQUEST_SETTLED) {
-            break;
-        }
-        if (nx_deadline_expired(deadline, now(NULL))) {
-            return false;
-        }
-    }
-    app->transmitting = false;
-    return true;
-}
-static bool drain(void* context, uint64_t deadline) {
-    application_t* app = context;
-    if (!app->transmitting || !settle_uart(app, deadline)) {
-        return false;
-    }
-    nx_result_t result = NX_ERROR_STATE;
-    size_t count = 0U;
-    return nx_request_result(&app->transmit.base, &result, &count) ==
-               NX_SUCCESS &&
-           result == NX_SUCCESS;
-}
-static bool abort_uart(void* context, uint64_t deadline) {
-    application_t* app = context;
-    if (!app->transmitting) {
-        return true;
-    }
-    return nx_uart_port_cancel(nx_factory_uart_ref(NX_UART_REF_CONSOLE),
-                               &app->transmit) == NX_SUCCESS &&
-           settle_uart(app, deadline);
-}
 static nx_modbus_register_result_t read_registers(void* context, uint16_t start,
                                                   uint16_t count,
                                                   uint16_t* output) {
@@ -244,8 +186,8 @@ static nx_result_t run_control(application_t* app) {
     const nx_wait_source_t sources[] = {{stopping, app}, {sample_due, app}};
     nx_wait_port_t port = nx_notify_port(&app->changed);
     const example_industrial_protocol_model_t protocol = {
-        &app->modbus, port, app->values, &app->transmitting,
-        &app->direction_tx};
+        &app->modbus, port, app->values, &app->transport.sending,
+        &app->transport.direction_tx};
     while (true) {
         uint32_t replies_before = app->report->modbus_replies;
         if (stopping(app)) {
@@ -501,9 +443,10 @@ nx_result_t example_industrial_run(nx_storage_t* storage,
             nx_deadline_after(now(NULL), config->operation_budget_us));
     }
     if (result == NX_SUCCESS) {
-        nx_request_initialize(&app->transmit.base);
-        result = example_industrial_model_uart(
-            &app->model, nx_factory_uart_ref(NX_UART_REF_CONSOLE));
+        app->transport.uart = nx_factory_uart_ref(NX_UART_REF_CONSOLE);
+        nx_request_initialize(&app->transport.transmit.base);
+        result =
+            example_industrial_model_uart(&app->model, app->transport.uart);
     }
     if (result == NX_SUCCESS) {
         app->values[4] = (uint16_t)(app->period_us / 1000U);
@@ -514,7 +457,7 @@ nx_result_t example_industrial_run(nx_storage_t* storage,
             .tx_timeout_us = PRODUCT_TX_US,
             .abort_timeout_us = PRODUCT_ABORT_US,
             .registers = {app, read_registers, authorize, write_registers},
-            .port = {app, now, direction, write_bytes, drain, abort_uart}};
+            .port = example_modbus_uart_port(&app->transport)};
         app->modbus_open = nx_modbus_rtu_init(&app->modbus, &modbus);
         result = app->modbus_open ? NX_SUCCESS : NX_ERROR_IO;
     }

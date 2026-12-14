@@ -10,6 +10,13 @@ formal integration rejects dirty or candidate substitutes.
 
 ## 准备与源码构建 / Preparation and source build
 
+完整 Native 测试还需要独立锁定的 GoogleTest 和 CMSIS-NN。后者只为推理测试
+编译两个上游 C 文件。单独构建 ARM 工程和起始模板时无需检出这两个子模块。
+
+The full Native tests also use independently pinned GoogleTest and CMSIS-NN
+checkouts. Only the inference test compiles the two upstream C kernels. ARM
+firmware and standalone starters need neither checkout.
+
 使用 Linux、Python 3.12、Git、GCC/G++ 及 SDK 锁定的 CMake、Ninja、格式化工具。
 先执行根 README 的依赖准备，再从仓库根运行：
 
@@ -94,7 +101,7 @@ assembly. Each firmware owns its startup objects, link layout and resource check
 ```cmake
 cmake_minimum_required(VERSION 3.31)
 project(controller LANGUAGES C ASM)
-find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
+find_package(Nexus 1.0.0 EXACT CONFIG REQUIRED)
 nexus_add_platform(ASSEMBLY "${CMAKE_CURRENT_SOURCE_DIR}/assembly.toml")
 nexus_add_firmware(controller SOURCES main.c LIBRARIES Nexus::Log)
 ```

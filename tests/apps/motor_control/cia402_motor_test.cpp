@@ -186,7 +186,7 @@ class CiaMotor : public testing::Test {
         auto config = example_motor_drive_reference();
         config.commissioned = true;
         config.run_duration_us = 1000000;
-        config.initial_mode = pp ? NX_AXIS_POSITION : NX_AXIS_VELOCITY;
+        config.initial_mode = pp ? MC_AXIS_POSITION : MC_AXIS_VELOCITY;
         config.axis_parameters.velocity_limit_rad_s = 10;
         config.axis_parameters.acceleration_rad_s2 = 20;
         ASSERT_EQ(example_motor_drive_initialize(&motor, &stage.port, &config),
@@ -449,7 +449,7 @@ TEST_F(CiaMotor, ExpiredReplacementDoesNotAdmitAnOlderBusyCandidate) {
     ASSERT_EQ(fast_cycle(), NX_SUCCESS);
     auto parameters = motor.axis.parameters;
     ++parameters.revision;
-    ASSERT_EQ(nx_axis_stage_parameters(&motor.axis, &parameters), NX_SUCCESS);
+    ASSERT_EQ(mc_axis_stage_parameters(&motor.axis, &parameters), NX_SUCCESS);
     target(15, 100);
     ASSERT_EQ(step(false), NX_SUCCESS);
     EXPECT_EQ(adapter.command_result, NX_ERROR_BUSY);
@@ -570,7 +570,7 @@ TEST_F(CiaMotor, PositionAuthorityExpiresWithoutWaitingForANewSample) {
     wire.now = adapter.policy.authority_until;
     EXPECT_EQ(step(false), NX_ERROR_BUSY);
     EXPECT_TRUE(adapter.stop_requested);
-    EXPECT_EQ(motor.axis.state, NX_AXIS_STOPPING);
+    EXPECT_EQ(motor.axis.state, MC_AXIS_STOPPING);
 }
 TEST_F(CiaMotor, PositionNmtStopDoesNotWaitForAnotherMotionSample) {
     initialize(true);
@@ -579,7 +579,7 @@ TEST_F(CiaMotor, PositionNmtStopDoesNotWaitForAnotherMotionSample) {
     wire.push(0, {2, 18});
     EXPECT_EQ(step(false), NX_ERROR_BUSY);
     EXPECT_TRUE(adapter.stop_requested);
-    EXPECT_EQ(motor.axis.state, NX_AXIS_STOPPING);
+    EXPECT_EQ(motor.axis.state, MC_AXIS_STOPPING);
 }
 TEST_F(CiaMotor, PositionHaltDoesNotWaitForAnotherMotionSample) {
     initialize(true);
@@ -588,7 +588,7 @@ TEST_F(CiaMotor, PositionHaltDoesNotWaitForAnotherMotionSample) {
     target(0x10f, 0);
     EXPECT_EQ(step(false), NX_ERROR_BUSY);
     EXPECT_TRUE(adapter.stop_requested);
-    EXPECT_EQ(motor.axis.state, NX_AXIS_STOPPING);
+    EXPECT_EQ(motor.axis.state, MC_AXIS_STOPPING);
 }
 TEST_F(CiaMotor, NmtInTheSameBatchInvalidatesTheEarlierMotionReceipt) {
     initialize();

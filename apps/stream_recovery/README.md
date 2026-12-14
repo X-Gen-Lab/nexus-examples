@@ -21,7 +21,7 @@ and [validation boundary](../../docs/validation.md). Physical HIL is `not_execut
 [adc_acquisition.h](adc_acquisition.h)。它接收已经由 Platform 准备的公共 ADC
 接口和调用者初始化的 FREE stream，不复制 provider，不绑定默认 ADC 或 PCB。
 完整源码中的
-[F407 连续 ADC 配置](../../external/nexus/tests/contracts/io_evolution_assembly/f407-adc-stream-profile.toml)
+[F407 连续 ADC 配置](../../external/nexus/tests/integration/assemblies/io_evolution_assembly/f407-adc-stream-profile.toml)
 可供核对资源；它是软件参考，不授权实板引脚。
 
 1. 为 stream 提供精确 slot 数量和独立数据区；每个 block 采用完整 scan 的原生
@@ -62,8 +62,8 @@ blocks request 和独立方向的 stream。使用
 `example_audio_acquisition_start` 选择 RX；使用 `start_streams` 显式提供可选
 `example_audio_playback_t` 和 RX stream，选择 TX-only 或 duplex。
 支持范围仍由所选 I2S/SAI 配置决定，例如完整源码的
-[F407 I2S blocks](../../external/nexus/tests/contracts/f407_capture_audio/ve-i2s2-duplex-blocks.toml)
-与 [SAI 软件参考](../../external/nexus/tests/contracts/stm32f4_sai/README.md)。
+[F407 I2S blocks](../../external/nexus/tests/integration/assemblies/f407_capture_audio/ve-i2s2-duplex-blocks.toml)
+与 [SAI 软件参考](../../external/nexus/tests/integration/assemblies/stm32f4_sai/README.md)。
 
 - start 查询真实公共 layout，按 active slots 与 container 位宽计算完整存储帧。
   block_bytes 必须为完整帧倍数；I2S 高半字在前与 SAI 原生容器的格式保持原样。

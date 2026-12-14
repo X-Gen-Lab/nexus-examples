@@ -80,7 +80,8 @@ set_target_properties(product_fault_policy_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     product_fault_policy_test
     PRIVATE
-        Nexus::Core
+        Nexus::CoreFault
+        Nexus::CoreRequest
         Nexus::Arch
         GTest::gmock_main
         nexus_owned_warnings

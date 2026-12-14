@@ -14,7 +14,7 @@ set_target_properties(network_gateway_policy_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     network_gateway_policy_test
     PRIVATE
-        Nexus::Core
+        Nexus::CoreTypes
         GTest::gmock_main
         nexus_owned_warnings
         nexus_build_options
@@ -46,7 +46,12 @@ target_compile_features(network_gateway_frames_test PRIVATE cxx_std_17)
 set_target_properties(network_gateway_frames_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     network_gateway_frames_test
-    PRIVATE Nexus::IO GTest::gmock_main nexus_owned_warnings nexus_build_options
+    PRIVATE
+        Nexus::IOEthernetFrames
+        Nexus::CoreTime
+        GTest::gmock_main
+        nexus_owned_warnings
+        nexus_build_options
 )
 add_test(
     NAME network_gateway_frames_google

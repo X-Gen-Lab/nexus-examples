@@ -1,11 +1,11 @@
 # 单轴位置／速度／电流软件参考
 
-本例把平台 `Nexus::AxisControl`、真实 C 电流 PI 与独立带载直流电机模型
+本例把[示例轴控制器](../motion/axis.h)、真实 C 电流 PI 与独立带载直流电机模型
 连成有限时长闭环。它验证软件接口和控制链路，不能作为实际电机、功率板、
 FOC、机械安全、调参稳定性或实时性能的验收依据。
 
 ```text
-一次有限授权命令 ──► AxisControl（1 ms）
+一次有限授权命令 ──► 轴控制器（1 ms）
                        位置轨迹 → 位置 P → 速度 PI → 电流限幅
                                                         │ A
 量化编码器 ─────────────────────────────────────────────┘
@@ -16,13 +16,13 @@ FOC、机械安全、调参稳定性或实时性能的验收依据。
                               独立真值 → 结果评估
 ```
 
-`servo_control.c` 只接收已校准的传感器值和公共 Axis 输出，不读取模型状态。
+`servo_control.c` 只接收已校准的传感器值和示例轴控制器输出，不读取模型状态。
 `servo_sil.c` 负责明确的采样时序、实验和统计；模型与双轮例共用
 `../differential_drive/sil_model.c`，没有第二份电机算法。
 
 ## 运行
 
-使用包含 `Nexus::AxisControl` 的已安装 Source SDK：
+从示例仓根目录使用已安装的 Nexus 1.0.0 Source SDK 构建。
 
 ```sh
 cmake -S recipes/control/servo_axis -B build/servo-axis \

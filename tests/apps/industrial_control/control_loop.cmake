@@ -17,9 +17,12 @@ set_target_properties(
 target_link_libraries(
     industrial_control_loop_test
     PRIVATE
-        Nexus::Algorithms
+        Nexus::AlgorithmsFilter
+        Nexus::AlgorithmsPID
         Nexus::FSM
-        Nexus::IO
+        Nexus::IOADC
+        Nexus::IOStream
+        Nexus::IOTimer
         Nexus::Arch
         GTest::gmock_main
         nexus_owned_warnings

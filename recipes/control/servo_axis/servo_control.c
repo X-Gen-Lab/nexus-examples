@@ -32,7 +32,7 @@ example_servo_control_initialize(example_servo_control_t* control,
     }
     example_servo_control_t next = {0};
     nx_result_t result =
-        nx_axis_initialize(&next.axis, &config->axis, &config->parameters);
+        mc_axis_initialize(&next.axis, &config->axis, &config->parameters);
     if (result == NX_SUCCESS) {
         result = nx_pid_initialize(&next.current_pi, &config->current_pi);
     }
@@ -57,9 +57,9 @@ nx_result_t example_servo_current_step(example_servo_control_t* control,
         control->current_fault = NX_ERROR_STATE;
         return NX_ERROR_STATE;
     }
-    if (control->axis.state == NX_AXIS_DISABLED ||
-        control->axis.state == NX_AXIS_READY ||
-        control->axis.state == NX_AXIS_FAULT) {
+    if (control->axis.state == MC_AXIS_DISABLED ||
+        control->axis.state == MC_AXIS_READY ||
+        control->axis.state == MC_AXIS_FAULT) {
         *voltage_v = 0;
         return NX_SUCCESS;
     }

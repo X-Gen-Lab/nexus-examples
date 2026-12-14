@@ -45,7 +45,7 @@ typedef struct {
     nx_clock_t clock;
     example_cia402_motor_policy_t policy;
     nx_canopen_report_t protocol;
-    nx_axis_command_t pending_command;
+    mc_axis_command_t pending_command;
     nx_time_us_t received_at;
     nx_time_us_t dwell_since;
     uint32_t wire_generation;

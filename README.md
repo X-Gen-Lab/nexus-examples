@@ -8,8 +8,8 @@
 
 | 你要完成什么 | 入口 |
 | --- | --- |
-| 创建自己的最小 Native 应用 | [平台首次运行教程](https://github.com/X-Gen-Lab/nexus/blob/701932da53e49abdf63d3b1a1f53ea6db24956f7/docs/tutorials/first-native.md) |
-| 创建自己的 F407 工程 | [平台首次构建教程](https://github.com/X-Gen-Lab/nexus/blob/701932da53e49abdf63d3b1a1f53ea6db24956f7/docs/tutorials/first-f407.md) |
+| 创建自己的最小 Native 应用 | [平台首次运行教程](https://github.com/X-Gen-Lab/nexus/blob/7272b6424a691dee536e834f862576bc164587f7/docs/tutorials/first-native.md) |
+| 创建自己的 F407 工程 | [平台首次构建教程](https://github.com/X-Gen-Lab/nexus/blob/7272b6424a691dee536e834f862576bc164587f7/docs/tutorials/first-f407.md) |
 | 用同一程序读取 STM32 和 GD32 上的 EEPROM | [跨厂商 AT24C02 示例](recipes/storage/at24c02/README.md) |
 | 选择应用组合、模板或软件参考 | [应用与起始工程](docs/examples.md) |
 | 编译或维护本仓库全部示例 | [下面的维护准备](#维护本仓库)与[构建指南](docs/build.md) |
@@ -28,8 +28,8 @@
 | `templates/` | 五个可独立复制的起始工程 |
 | `tests/` | 应用合同、工具回归、安装 SDK 消费和测试支撑 |
 | `scripts/` | 构建、身份验证、开发门禁与本地 CI |
-| `dependencies/` | Nexus、GoogleTest 精确源码锁 |
-| `external/` | 两个受锁定的 Git 子模块 |
+| `dependencies/` | Nexus、GoogleTest、CMSIS-NN 精确源码锁 |
+| `external/` | 三个受锁定的 Git 子模块 |
 | `docs/` | 当前构建、示例、板卡与验证 |
 
 ```mermaid
@@ -53,7 +53,7 @@ Native、启明 V3.1、天空星青春版、启明核心板和启明 V4.1，由
 `templates/manifest.json` 索引。
 
 常用组件的软件参考包括控制算法、触摸校准、FlashDB／Settings、运行诊断、更新
-准备和 USB MSC 交接。它们通过公开接口显式组合，具体范围与约束见 `recipes/`。
+准备、USB MSC 交接和[固定量化推理](recipes/inference/README.md)。它们通过公开接口显式组合，具体范围与约束见 `recipes/`。
 
 精确 SDK commit/tree 由 `dependencies/nexus.lock.json` 与 `external/nexus`
 Gitlink 共同选定；每次更新须取得对应源码与安装 SDK 的实际集成结果。版本相同、
@@ -70,8 +70,8 @@ GoogleTest／GoogleMock 只进入宿主测试。全部实板 HIL 目前为 **`no
 `--scope native` 选择完整 Native 维护依赖；创建最小应用使用上面的教程。
 
 ```sh
-git submodule sync -- external/nexus external/googletest
-git submodule update --init --depth 1 -- external/nexus
+git submodule sync -- external/nexus external/googletest external/cmsis-nn
+git submodule update --init --depth 1 -- external/nexus external/cmsis-nn
 git submodule update --init --depth 2 -- external/googletest
 python3 external/nexus/tools/dev/dev.py prepare --scope native --allow-network
 python3 scripts/setup_dev_tools.py

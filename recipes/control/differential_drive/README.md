@@ -1,6 +1,6 @@
 # 双轮差速软件闭环
 
-本工程执行真实 C11 AxisControl、标量电流 PI、编码器展开、运动学和命令准入。
+本工程执行真实 C11 轴控制器、标量电流 PI、编码器展开、运动学和命令准入。
 外部 DC 电机／机械模型提供量化 ADC 与模数编码器数据。控制器不读取模型真值；
 独立验收器使用真值评价地面位移，另存编码器里程计。
 
@@ -10,7 +10,7 @@
 ```mermaid
 flowchart LR
     Command[完整车体命令] --> Pair[成组接纳与共同轮速缩放]
-    Pair --> Axis[两个真实 AxisControl]
+    Pair --> Axis[两个真实 轴控制器]
     Axis --> PI[两个真实电流 PI]
     PI --> Delay[输出限制与一周期装载延迟]
     Delay --> Plant[独立 DC 和机械模型]
@@ -62,7 +62,7 @@ RMS 不超过 0.1 rad/s。缺样不填零，不改窗口，不将左右平均后
 
 ## 构建与软件验证
 
-使用包含本批 AxisControl 的已验证 Source SDK；主仓的 Gitlink 和依赖锁需匹配。
+使用本仓锁定的 Nexus 1.0.0 Source SDK 和[示例轴控制器](../motion/axis.h)。
 独立入口复用同一个 `firmware.cmake`，不复制另一套控制实现：
 
 ```sh

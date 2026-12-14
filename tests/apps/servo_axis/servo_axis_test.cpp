@@ -29,7 +29,7 @@ TEST(ServoAxis, LoadedPositionUsesRealCascadeAndMeasuredSettling) {
 
 TEST(ServoAxis, VelocityModeClosesTheInnerCurrentLoopUnderLoad) {
     auto experiment = example_servo_reference();
-    experiment.mode = NX_AXIS_VELOCITY;
+    experiment.mode = MC_AXIS_VELOCITY;
     experiment.velocity_rad_s = 1.2F;
     example_servo_report_t report{};
     ASSERT_EQ(example_servo_run(&experiment, &report), NX_SUCCESS);
@@ -41,7 +41,7 @@ TEST(ServoAxis, VelocityModeClosesTheInnerCurrentLoopUnderLoad) {
 
 TEST(ServoAxis, CurrentModeUsesQuantizedAdcRatherThanAssigningPlantCurrent) {
     auto experiment = example_servo_reference();
-    experiment.mode = NX_AXIS_CURRENT;
+    experiment.mode = MC_AXIS_CURRENT;
     experiment.current_a = 1.0F;
     example_servo_report_t report{};
     ASSERT_EQ(example_servo_run(&experiment, &report), NX_SUCCESS);
@@ -76,7 +76,7 @@ TEST(ServoAxis, MissingRecordIsNotFilledWithZeroError) {
 
 TEST(ServoAxis, BoundaryStatisticsUseTheReferenceObservedByTheSensors) {
     auto experiment = example_servo_reference();
-    experiment.mode = NX_AXIS_VELOCITY;
+    experiment.mode = MC_AXIS_VELOCITY;
     experiment.velocity_rad_s = 1.2F;
     experiment.evaluation_start_us = 2000U;
     experiment.evaluation_samples = 1U;
@@ -101,13 +101,13 @@ TEST(ServoAxis, ControlledStopIsAdoptedBeforeObservedPhysicalRest) {
 TEST(ServoAxis, CommandExpiryDoesNotBecomeANewMotionAuthorization) {
     auto experiment = example_servo_reference();
     experiment.valid_until_us = 500000U;
-    experiment.control.axis.stop_policy = NX_AXIS_INHIBIT_AFTER_DWELL;
+    experiment.control.axis.stop_policy = MC_AXIS_INHIBIT_AFTER_DWELL;
     example_servo_report_t report{};
     ASSERT_EQ(example_servo_run(&experiment, &report), NX_SUCCESS);
     EXPECT_TRUE(report.command_expired);
     EXPECT_EQ(report.stop_adopted_at, 500000U);
     EXPECT_EQ(report.axis_fault, NX_ERROR_TIMEOUT);
-    EXPECT_EQ(report.final_state, NX_AXIS_FAULT);
+    EXPECT_EQ(report.final_state, MC_AXIS_FAULT);
     EXPECT_FALSE(report.tracking_passed);
 }
 

@@ -12,7 +12,12 @@ target_compile_features(uart_fifo_acquisition_test PRIVATE cxx_std_17)
 set_target_properties(uart_fifo_acquisition_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     uart_fifo_acquisition_test
-    PRIVATE Nexus::IO GTest::gmock_main nexus_owned_warnings nexus_build_options
+    PRIVATE
+        Nexus::IOUART
+        Nexus::CoreTime
+        GTest::gmock_main
+        nexus_owned_warnings
+        nexus_build_options
 )
 add_test(
     NAME fifo_acquisition_google

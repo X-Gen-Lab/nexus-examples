@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.31)
 project(nexus_lift_axis LANGUAGES C ASM)
 set(NEXUS_TEST_SUPPORT ON CACHE BOOL "Explicit Native software-model scope")
-find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
+find_package(Nexus 1.0.0 EXACT CONFIG REQUIRED)
 nexus_add_platform(ASSEMBLY "${CMAKE_CURRENT_LIST_DIR}/assembly.toml")
 get_target_property(_lift_soc Nexus::Platform NEXUS_SOC_FAMILY)
 if(NOT _lift_soc STREQUAL "native")

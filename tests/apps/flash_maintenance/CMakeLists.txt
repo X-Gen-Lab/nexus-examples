@@ -12,7 +12,11 @@ target_compile_features(flash_maintenance_test PRIVATE cxx_std_17)
 set_target_properties(flash_maintenance_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     flash_maintenance_test
-    PRIVATE Nexus::IO GTest::gmock_main nexus_owned_warnings nexus_build_options
+    PRIVATE
+        Nexus::IOFlash
+        GTest::gmock_main
+        nexus_owned_warnings
+        nexus_build_options
 )
 
 add_test(

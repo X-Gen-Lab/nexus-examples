@@ -1,5 +1,6 @@
 # Explicit DC-link leaf; the default phase library never references this path.
 # Author: Nexus Team
+include("${CMAKE_CURRENT_LIST_DIR}/../motion/kernels.cmake")
 include_guard(GLOBAL)
 include("${CMAKE_CURRENT_LIST_DIR}/rotor.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/bus.cmake")
@@ -8,6 +9,7 @@ add_library(
     STATIC
     EXCLUDE_FROM_ALL
     "${CMAKE_CURRENT_LIST_DIR}/control.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../motion/single_shunt.c"
     "${CMAKE_CURRENT_LIST_DIR}/single_shunt.c"
     "${CMAKE_CURRENT_LIST_DIR}/observation.c"
     "${CMAKE_CURRENT_LIST_DIR}/telemetry.c"
@@ -32,11 +34,10 @@ set_property(
 target_link_libraries(
     example_motor_drive_single
     PUBLIC
-        Nexus::DriveControl
-        Nexus::CurrentControl
-        Nexus::ModulationControl
+        motion_drive
         Nexus::IOPowerStage
-        Nexus::Algorithms
+        Nexus::AlgorithmsMotion
+        Nexus::CoreTime
         example_motor_rotor
         example_motor_bus
     PRIVATE Nexus::Arch nexus_owned_warnings nexus_build_options

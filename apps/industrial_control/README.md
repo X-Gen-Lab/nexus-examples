@@ -11,6 +11,7 @@ shutdown; it is not an MCU industrial product or a physical Board test.
 main.c                       Dedicated file-NOR and finite command-line entry
 industrial_application.c/.h  Control, register, health and persistence policy
 industrial_spi.c/.h          Settled BMP280 transport through one SPI executor
+../modbus_registers/modbus_uart.c/.h  Shared Native UART reply lifecycle
 native/model.c/.h            Bosch register facts and finite Modbus stimulus
 ```
 

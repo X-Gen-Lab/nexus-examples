@@ -26,7 +26,7 @@ extern "C" nx_result_t __real_nx_uart_port_attach_wake(const nx_uart_port_t*,
                                                        const nx_irq_wake_t*,
                                                        uint8_t);
 extern "C" nx_result_t __real_nx_uart_port_stop(const nx_uart_port_t*);
-extern "C" void __real_nx_uart_port_service(const nx_uart_port_t*);
+extern "C" nx_result_t __real_nx_uart_port_service(const nx_uart_port_t*);
 
 namespace {
 TX_THREAD observer{};
@@ -153,11 +153,11 @@ extern "C" nx_result_t __wrap_nx_uart_port_stop(const nx_uart_port_t* port) {
     return result;
 }
 
-extern "C" void __wrap_nx_uart_port_service(const nx_uart_port_t* port) {
+extern "C" nx_result_t __wrap_nx_uart_port_service(const nx_uart_port_t* port) {
     if (uart_stop_attempts == 1U && notifications_destroyed == 0U) {
         serviced_after_busy_stop = true;
     }
-    __real_nx_uart_port_service(port);
+    return __real_nx_uart_port_service(port);
 }
 
 extern "C" nx_result_t __wrap_nx_platform_stop(void) {

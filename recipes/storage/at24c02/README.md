@@ -16,11 +16,11 @@ selection supplies clocks and pins. The program never writes EEPROM storage.
 | [f403ze](assembly-f403ze.toml) | GD32F403ZET6 | IRC8 | GD32403Z-EVAL | 100 kHz |
 | [f470zg](assembly-f470zg.toml) | GD32F470ZGT6 | IRC16 | PB6/PB7 外接软件工装 / external fixture | 100 kHz |
 
-从仓库根执行。设置 `SDK` 为已搬迁且包含四个 MCU 包的完整 0.3.0 安装目录。
+从仓库根执行。设置 `SDK` 为已搬迁且包含四个 MCU 包的完整 1.0.0 安装目录。
 `REV` 必须与归档源码提交一致。先按[构建说明](../../../docs/build.md)准备工具链。
 
 Run at the repository root with the locked toolchain on PATH. Set `SDK` to
-the relocated 0.3.0 prefix containing all four MCU packages. The archive must
+the relocated 1.0.0 prefix containing all four MCU packages. The archive must
 match the locked source revision.
 
 ```sh

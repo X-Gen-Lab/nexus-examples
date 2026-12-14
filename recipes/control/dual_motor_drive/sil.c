@@ -94,7 +94,7 @@ example_dual_motor_experiment_t example_dual_motor_reference(void) {
         c->axis_parameters.integral_limit_a = 1;
         c->axis.maximum_step_us = 3000;
         c->axis.maximum_feedback_age_us = 3000;
-        c->initial_mode = NX_AXIS_VELOCITY;
+        c->initial_mode = MC_AXIS_VELOCITY;
         c->initial_velocity_rad_s = i == 0 ? 20 : -10;
         c->encoder_counts_per_turn = 16384;
         c->maximum_scan_span_us = 1;
@@ -150,7 +150,7 @@ static nx_result_t
 budget_limits(const example_dual_motor_experiment_t* experiment,
               example_motor_drive_t drives[2], nx_time_us_t now,
               uint32_t revision, example_dual_motor_report_t* report) {
-    const nx_drive_bus_budget_t budget = {
+    const mc_drive_bus_budget_t budget = {
         .sampled_at = now,
         .valid_until = now + 5000,
         .motoring_power_w = experiment->motoring_budget_w,
@@ -163,12 +163,12 @@ budget_limits(const example_dual_motor_experiment_t* experiment,
                                drives[i].config.id_a * drives[i].config.id_a));
         demand[i] = current[i] * experiment->power_bound_w_per_a[i];
     }
-    nx_result_t result = nx_drive_bus_limit(&budget, demand, 2, now, motoring);
+    nx_result_t result = mc_drive_bus_limit(&budget, demand, 2, now, motoring);
     for (size_t i = 0; i < 2; ++i) {
         demand[i] = -demand[i];
     }
     if (result == NX_SUCCESS) {
-        result = nx_drive_bus_limit(&budget, demand, 2, now, regeneration);
+        result = mc_drive_bus_limit(&budget, demand, 2, now, regeneration);
     }
     if (result != NX_SUCCESS) {
         return result;
@@ -420,8 +420,8 @@ example_dual_motor_run(const example_dual_motor_experiment_t* experiment,
             for (size_t i = 0; i < 2; ++i) {
                 if ((experiment->stop_axis_mask & (1U << i)) != 0 &&
                     drives[i].borrowed &&
-                    drives[i].axis.state != NX_AXIS_DISABLED) {
-                    (void)nx_axis_request_stop(&drives[i].axis);
+                    drives[i].axis.state != MC_AXIS_DISABLED) {
+                    (void)mc_axis_request_stop(&drives[i].axis);
                 }
             }
             stop_requested = true;

@@ -30,8 +30,9 @@ int main(void) {
                                  sizeof(s_tx), nx_time_now_us(), 100000U);
     while (s_transfer.pending) {
         result = example_finite_spi_step(&s_transfer);
-        if (nx_request_state(&s_transfer.request.base) ==
-            NX_REQUEST_QUARANTINED) {
+        if (s_transfer.pending && (result != NX_ERROR_BUSY ||
+                                   nx_request_state(&s_transfer.request.base) ==
+                                       NX_REQUEST_QUARANTINED)) {
             /* This software reference retains its static spans and live
              * infrastructure. A product owns physical recovery or reset.
              */

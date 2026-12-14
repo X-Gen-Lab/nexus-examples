@@ -1,13 +1,13 @@
 # 升降轴：承重交接与有限回零
 
-本例执行真实 C11 `AxisControl` 和应用状态机，另用独立的重力／电流滞后／机械闸模型
+本例执行真实 C11 `轴控制器` 和应用状态机，另用独立的重力／电流滞后／机械闸模型
 产生反馈。默认只运行 Native 软件实验，不访问功率板、制动闸或 MCU 引脚。
 软件参考值不代表任何电机、减速机构或制动器的额定值，也没有完成物理安全认证。
 
 ```mermaid
 flowchart LR
     Caller[显式参数与有限命令] --> Lift[升降应用状态机]
-    Lift --> Axis[真实 AxisControl]
+    Lift --> Axis[真实 轴控制器]
     Axis --> Current[受限电流参考]
     Current --> Plant[独立重力与电流滞后模型]
     Lift --> Brake[请求闭闸或释放]
@@ -21,7 +21,7 @@ flowchart LR
 ## 责任与使用顺序
 
 `lift_axis.c/.h` 负责应用交接，不包含硬件 owner、隐藏线程、动态内存或固定等待。
-初始化绑定显式采用 `NX_AXIS_HOLD_ZERO_VELOCITY` 的 DISABLED Axis。所有 API 由一个
+初始化绑定显式采用 `MC_AXIS_HOLD_ZERO_VELOCITY` 的 DISABLED Axis。所有 API 由一个
 执行者串行调用；输出是请求，实际 provider 的准入、停机和最终借用排空由调用者完成。
 
 启动顺序是 **已确认机械保持 → 建立电机承重 → 独立承重确认 → 请求释放 → 实际释放
@@ -31,7 +31,7 @@ flowchart LR
 
 停机继续执行 Axis：实测速度进入容差并保持配置的 dwell 后，Axis 进入 HOLDING，
 继续零速调节与显式 `stop_feedforward_a`。收到独立承重确认后才请求闭闸，收到已确认
-机械保持后才撤电流并 disable 算法。`nx_axis_disable` 本身不关闭硬件，也不证明
+机械保持后才撤电流并 disable 算法。`mc_axis_disable` 本身不关闭硬件，也不证明
 provider 已 SETTLED。HOLDING 不能证明位置保持、可承重、制动功能或断电安全。
 
 `example_lift_move` 保留原始接收与到期时间，不给旧网络命令续期。命令过期会发起
@@ -62,7 +62,7 @@ SECURED，必须重新显式 start。真实设备还需要独立硬件安全链�
 每相位都有最大距离、最大时间，另有整个回零预算和上下限位。超时不续搜索命令，
 停止／交接失败不发布有效参考。起始开关已触发则从退回开始。记录的是
 `home_coordinate_rad - observed_position_rad`；不改编码器计数，不建立电角零点。
-电角对齐属于 MotorControl/实际电机调试，不能从机械原点推导。传动比与直线高度换算
+电角对齐属于 电机控制与实际调试，不能从机械原点推导。传动比与直线高度换算
 由产品应用提供，当前接口统一使用同一机械轴侧的 rad 和 rad/s。
 
 ## 软件模型与验证
@@ -80,7 +80,7 @@ SECURED，必须重新显式 start。真实设备还需要独立硬件安全链�
 机械保持确认。GoogleTest 执行真实应用和 Axis C：支持交接、确认缺失、停机保持、
 反馈／失电、有限回零、手动恢复、边界别名与时序、独立机械模型完整链路。
 
-使用包含本批 AxisControl 的已验证 Source SDK 构建；Gitlink 与锁文件需匹配：
+使用本仓锁定的 Nexus 1.0.0 Source SDK 和[示例轴控制器](../motion/axis.h)。
 
 ```sh
 cmake -S recipes/control/lift_axis -B build/lift-axis \

@@ -4,6 +4,12 @@
 
 ## 电驱与机器人参考
 
+[示例控制代码](motion/)由本仓维护。位置、速度与电流目标共用 `motion_axis`，
+它只从 SDK 选择 `Nexus::AlgorithmsMotion`。PMSM 路径另外链接 `motion_drive`，
+分别在相电流或单电阻入口选择采样实现。调用者持有参数、状态、参考和反馈队列。
+这些控制类型使用 `mc_` 前缀，适用范围限于本仓示例。来源与许可见
+[NOTICE](../../NOTICE.md)。Nexus 提供公共算法、PowerStage 和所选设备的实现。
+
 | 入口 | 实际组合 | 软件边界 |
 | --- | --- | --- |
 | [motor_drive](motor_drive/README.md) | Axis、Drive/Current/Motor/Modulation、强类型 PowerStage、有限参考与连续反馈 | F407 phase 或显式 single 软件路线；默认 commissioning 拒绝激励 |

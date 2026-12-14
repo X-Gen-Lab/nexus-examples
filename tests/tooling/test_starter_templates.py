@@ -172,9 +172,9 @@ class StarterTemplateTests(unittest.TestCase):
                     self.assertFalse(ir['physical_qualified'])
                     self.assertEqual(ir['hardware']['physical_verification'],
                                      'not_established_by_configuration')
-                    config = (output / 'nexus_config.h').read_text()
+                    bindings = (output / 'nexus_bindings.h').read_text()
                     factory = (output / 'nexus_factory_strong.h').read_text()
-                    self.assertIn('NEXUS_STATUS_MASK', config)
+                    self.assertIn('NEXUS_STATUS_MASK', bindings)
                     self.assertIn('NX_GPIO_REF_STATUS', factory)
                     self.assertIn('NX_UART_REF_CONSOLE', factory)
 

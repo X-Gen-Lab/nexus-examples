@@ -87,7 +87,8 @@ void ProviderModel::capture() {
     adc.SR |= ADC_SR_JEOC;
     volatile uint32_t* results[4] = {&adc.JDR1, &adc.JDR2, &adc.JDR3,
                                      &adc.JDR4};
-    const uint32_t ranks = ((adc.JSQR & ADC_JSQR_JL) >> ADC_JSQR_JL_Pos) + 1U;
+    const uint32_t ranks =
+        static_cast<uint32_t>((adc.JSQR & ADC_JSQR_JL) >> ADC_JSQR_JL_Pos) + 1U;
     for (uint32_t rank = 0; rank < ranks; ++rank) {
         const uint32_t channel = (adc.JSQR >> ((4U - ranks + rank) * 5U)) & 31U;
         *results[rank] = channel < 3U ? phase_code[channel] : bus_code;

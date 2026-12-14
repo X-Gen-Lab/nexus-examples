@@ -65,6 +65,15 @@ class ContinuousReceive : public testing::Test {
     }
 };
 
+TEST_F(ContinuousReceive, MissingServiceCannotCompleteBusyStop) {
+    auto incomplete = operations;
+    incomplete.service = nullptr;
+    port.ops = &incomplete;
+    EXPECT_CALL(model, stop()).WillOnce(Return(NX_ERROR_BUSY));
+    EXPECT_EQ(example_receive_stop(&port, &stream, &consumer),
+              NX_ERROR_UNSUPPORTED);
+}
+
 TEST_F(ContinuousReceive, FailedImmediateReleaseKeepsExactBorrowForRetry) {
     publish(42U, NX_STREAM_BOUNDARY_LOSS);
     EXPECT_CALL(model, release(_, _)).WillOnce(Return(NX_ERROR_STATE));

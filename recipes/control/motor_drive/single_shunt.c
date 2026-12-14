@@ -12,7 +12,7 @@
 nx_result_t
 example_motor_path_validate(const example_motor_drive_config_t* config,
                             const nx_power_stage_state_t* stage) {
-    if (config->topology != NX_MODULATION_SINGLE_SHUNT)
+    if (config->topology != MC_MODULATION_SINGLE_SHUNT)
         return NX_ERROR_UNSUPPORTED;
     if (!stage->dc_link || stage->current_count != 0U ||
         stage->current_phase_mask != 0U || config->phase_samples != 1U)
@@ -38,7 +38,7 @@ example_motor_path_validate(const example_motor_drive_config_t* config,
 nx_result_t
 example_motor_path_sample(const example_motor_drive_context_t* context,
                           const nx_power_stage_sample_t* raw,
-                          nx_phase_current_t* current) {
+                          mc_phase_current_t* current) {
     if (raw->dc == NULL || raw->current_count != 0U ||
         raw->current_phase_mask != 0U ||
         raw->clock_epoch != context->stage.clock_epoch ||
@@ -64,35 +64,35 @@ example_motor_path_sample(const example_motor_drive_context_t* context,
     if (skew < (uint64_t)raw->dc->sample_ticks[1] - raw->dc->sample_ticks[0] +
                    context->stage.aperture_ticks)
         return NX_ERROR_STATE;
-    const nx_current_bus_capture_t measured = {
+    const mc_current_bus_capture_t measured = {
         .calibration_identity = context->config->calibration_identity,
         .calibration_revision = context->config->calibration_revision,
         .code = {raw->dc->code[0], raw->dc->code[1]},
-        .timing = NX_CURRENT_APERTURES_BOUNDED,
+        .timing = MC_CURRENT_APERTURES_BOUNDED,
         .reference_tick = raw->dc->sample_ticks[0],
         .skew_bound_ticks = (uint32_t)skew,
         .switching_vector = {raw->dc->switching_vector[0],
                              raw->dc->switching_vector[1]},
         .valid = true};
-    return nx_current_reconstruct_bus(&context->calibration, &measured,
+    return mc_current_reconstruct_bus(&context->calibration, &measured,
                                       current);
 }
 
 nx_result_t example_motor_path_plan(example_motor_drive_context_t* context,
-                                    const nx_modulation_config_t* constraints,
-                                    nx_motor_ab_t requested, float bus_v,
-                                    nx_modulation_output_t* modulation,
+                                    const mc_modulation_config_t* constraints,
+                                    mc_motor_ab_t requested, float bus_v,
+                                    mc_modulation_output_t* modulation,
                                     nx_power_stage_plan_t* plan) {
     if (constraints->single_shunt_shift_ticks != 0U)
         return NX_ERROR_UNSUPPORTED;
     if (context->stage.tick_hz == 0U)
         return NX_ERROR_STATE;
-    const nx_motor_ab_t selected = context->fast.active.generation == 1U
+    const mc_motor_ab_t selected = context->fast.active.generation == 1U
                                        ? context->config->bootstrap_voltage_ab
                                        : requested;
-    nx_modulation_output_t next;
+    mc_modulation_output_t next;
     nx_result_t result =
-        nx_modulation_bus_plan(constraints, selected, bus_v, &next);
+        mc_modulation_bus_plan(constraints, selected, bus_v, &next);
     if (result != NX_SUCCESS)
         return result;
     /* Match the provider's conservative whole-span microsecond report before
@@ -131,13 +131,13 @@ nx_result_t example_motor_path_plan(example_motor_drive_context_t* context,
 
 nx_result_t
 example_motor_path_initial(example_motor_drive_context_t* context,
-                           const nx_modulation_config_t* constraints,
+                           const mc_modulation_config_t* constraints,
                            nx_power_stage_plan_t* plan) {
     nx_result_t result =
         example_motor_path_validate(context->config, &context->stage);
     if (result != NX_SUCCESS)
         return result;
-    nx_modulation_output_t ignored;
+    mc_modulation_output_t ignored;
     return example_motor_path_plan(
         context, constraints, context->config->bootstrap_voltage_ab,
         context->config->bootstrap_bus_voltage_v, &ignored, plan);
