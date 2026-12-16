@@ -8,8 +8,8 @@
 
 | 你要完成什么 | 入口 |
 | --- | --- |
-| 创建自己的最小 Native 应用 | [平台首次运行教程](https://github.com/X-Gen-Lab/nexus/blob/3b4cea3663a483cf6bec43c15c961ec83bf9a8e6/docs/tutorials/first-native.md) |
-| 创建自己的 F407 工程 | [平台首次构建教程](https://github.com/X-Gen-Lab/nexus/blob/3b4cea3663a483cf6bec43c15c961ec83bf9a8e6/docs/tutorials/first-f407.md) |
+| 创建自己的最小 Native 应用 | [平台首次运行教程](https://github.com/X-Gen-Lab/nexus/blob/f317bd38d63c2b4a5cdba61d866af330daef71c6/docs/tutorials/first-native.md) |
+| 创建自己的 F407 工程 | [平台首次构建教程](https://github.com/X-Gen-Lab/nexus/blob/f317bd38d63c2b4a5cdba61d866af330daef71c6/docs/tutorials/first-f407.md) |
 | 用同一程序读取 STM32 和 GD32 上的 EEPROM | [跨厂商 AT24C02 示例](recipes/storage/at24c02/README.md) |
 | 用锁定的 SDK 运行双 PMSM、差速、伺服或升降模型，链接 F407 电驱镜像 | [控制配方与冷构建](recipes/control/README.md#从锁定源码导出-sdk) |
 | 选择应用组合、模板或软件参考 | [应用与起始工程](docs/examples.md) |
