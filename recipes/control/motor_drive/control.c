@@ -666,17 +666,17 @@ static nx_result_t active(example_motor_drive_t* drive, nx_time_us_t now) {
     if (inhibited != NX_SUCCESS) {
         return inhibited;
     }
+    nx_power_stage_state_t* facts = &drive->task_scratch;
+    const nx_result_t status = nx_power_stage_state(drive->port, facts);
+    if (status == NX_SUCCESS && facts->fault != NX_SUCCESS) {
+        return facts->fault;
+    }
     if (now >= drive->run_until ||
         (drive->limits_active && now >= drive->limits.valid_until)) {
         return NX_ERROR_TIMEOUT;
     }
-    nx_power_stage_state_t* facts = &drive->task_scratch;
-    nx_result_t status = nx_power_stage_state(drive->port, facts);
     if (status != NX_SUCCESS) {
         return status;
-    }
-    if (facts->fault != NX_SUCCESS) {
-        return facts->fault;
     }
     if (facts->clock_epoch != drive->references.epoch) {
         return NX_ERROR_STATE;
@@ -753,17 +753,16 @@ static nx_result_t settled(example_motor_drive_t* drive) {
     }
     (void)transferred;
     drive->borrowed = false;
-    if (drive->primary == NX_SUCCESS) {
+    /* Only SETTLED releases Motor. Its independent latch preserves a
+     * callback failure even when Task could not read the provider state.
+     * A callback after Task withdrawal sees the published inhibit first. */
+    const nx_result_t fast = drive->context.fast.motor.fault;
+    if (fast != NX_SUCCESS && fast != NX_ERROR_CANCELLED) {
+        drive->primary = fast;
+    } else if (drive->primary == NX_SUCCESS) {
         const nx_result_t inhibited = (nx_result_t)nx_atomic_u32_load_acquire(
             &drive->references.inhibited);
-        /* Acquire-observed SETTLED ends the algorithm loan. The callback
-         * may have failed even when port withdrawal itself succeeded. */
-        const nx_result_t fast = drive->context.fast.motor.fault;
-        /* A later Task cancellation cannot replace a callback failure
-         * or the provider's failed hardware submission. */
-        if (fast != NX_SUCCESS && fast != NX_ERROR_CANCELLED) {
-            drive->primary = fast;
-        } else if (final != NX_SUCCESS && final != NX_ERROR_CANCELLED) {
+        if (final != NX_SUCCESS && final != NX_ERROR_CANCELLED) {
             drive->primary = final;
         } else if (inhibited != NX_SUCCESS) {
             drive->primary = inhibited;
@@ -791,10 +790,12 @@ nx_result_t example_motor_drive_stop(example_motor_drive_t* drive) {
         /* A failed withdrawal may follow an IRQ rejection. Only the
          * provider snapshot can expose that earlier cause during quarantine. */
         nx_power_stage_state_t* facts = &drive->task_scratch;
-        drive->primary = status;
         if (nx_power_stage_state(drive->port, facts) == NX_SUCCESS &&
             facts->fault != NX_SUCCESS && facts->fault != NX_ERROR_CANCELLED) {
             drive->primary = facts->fault;
+        } else if (nx_atomic_u32_load_acquire(&drive->references.inhibited) ==
+                   NX_SUCCESS) {
+            drive->primary = status;
         }
     }
     if (nx_request_state(&drive->session.base) == NX_REQUEST_SETTLED) {
@@ -907,10 +908,15 @@ nx_result_t example_motor_drive_step(example_motor_drive_t* drive,
         return example_motor_drive_stop(drive);
     }
     if (status != NX_SUCCESS && status != NX_ERROR_BUSY) {
-        if (drive->primary == NX_SUCCESS) {
+        /* A published inhibit can follow a failed callback or submission.
+         * Leave it in the queue for settled() to reconcile after return of
+         * the loan. Only a new Task failure is latched here. */
+        if (drive->primary == NX_SUCCESS &&
+            nx_atomic_u32_load_acquire(&drive->references.inhibited) ==
+                NX_SUCCESS) {
             drive->primary = status;
+            (void)nx_drive_inhibit(&drive->references, status);
         }
-        (void)nx_drive_inhibit(&drive->references, status);
         return example_motor_drive_stop(drive);
     }
     return NX_ERROR_BUSY;

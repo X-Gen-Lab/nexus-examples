@@ -14,6 +14,7 @@
 #include <cstring>
 #include <gtest/gtest.h>
 #include <limits>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -330,6 +331,26 @@ class MotorDrive : public testing::Test {
         config.motor.kp_q = 30;
         ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
                   NX_SUCCESS);
+    }
+    void start_limited(example_motor_drive_limits_t& limits) {
+        auto config = configuration();
+        config.run_duration_us = 30000;
+        config.iq_a = 2;
+        ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
+                  NX_SUCCESS);
+        ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+        ASSERT_EQ(cycles(6), NX_SUCCESS);
+        limits.current = {-0.25F, 0.25F};
+        limits.sampled_at = sample.observed_at;
+        limits.valid_until = sample.observed_at + 10000;
+        limits.clock_domain = 1;
+        limits.epoch = 9;
+        limits.revision = 1;
+        ASSERT_EQ(
+            example_motor_drive_set_limits(&drive, &limits, sample.observed_at),
+            NX_SUCCESS);
+        ASSERT_TRUE(drive.limits_active);
+        ASSERT_EQ(drive.limits.valid_until, limits.valid_until);
     }
     void queued_feedback() {
         auto config = configuration();
@@ -832,6 +853,110 @@ TEST_F(MotorDrive, FailedWithdrawalCannotOverwriteAnEarlierCallbackCause) {
     EXPECT_EQ(drive.session.base.result, first);
 }
 
+enum class Later { Cancel, Timeout, LimitsExpire };
+
+class DeferredFailure : public MotorDrive,
+                        public testing::WithParamInterface<
+                            std::tuple<nx_result_t, Later, bool, bool>> {};
+
+TEST_P(DeferredFailure, StepPreservesTheFirstObservableFault) {
+    const auto [first, later, retry, query_failed] = GetParam();
+    const bool expired = later == Later::LimitsExpire;
+    example_motor_drive_limits_t limits{};
+    if (expired) {
+        ASSERT_NO_FATAL_FAILURE(start_limited(limits));
+    } else {
+        ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    }
+    nx_power_stage_plan_t plan{};
+    if (first == NX_ERROR_STATE) {
+        ++sample.plan_sequence;
+        ASSERT_EQ(callback(&plan), first);
+    } else {
+        ASSERT_EQ(stage.active->compute(stage.active->context, &sample, &plan),
+                  NX_SUCCESS);
+        /* The callback succeeded but this provider rejected the submission. */
+        stage.facts.running = false;
+        stage.facts.fault = stage.result = first;
+    }
+    stage.state_result = query_failed ? NX_ERROR_CONTEXT : NX_SUCCESS;
+    if (!expired) {
+        const auto reason =
+            later == Later::Cancel ? NX_ERROR_CANCELLED : NX_ERROR_TIMEOUT;
+        ASSERT_EQ(nx_drive_inhibit(&drive.references, reason), NX_SUCCESS);
+    }
+    const auto now = expired ? limits.valid_until : sample.observed_at;
+    if (retry) {
+        stage.refuse_stop = true;
+        EXPECT_EQ(example_motor_drive_step(&drive, now), NX_ERROR_BUSY);
+        EXPECT_TRUE(drive.borrowed);
+        EXPECT_EQ(nx_request_state(&drive.session.base),
+                  NX_REQUEST_QUARANTINED);
+        stage.refuse_stop = false;
+    }
+    /* When the state read fails, only the callback has an independent
+     * latch. The terminal submission result carries no timestamp. */
+    const bool unobserved = expired && query_failed && first == NX_ERROR_IO;
+    const auto expected = unobserved ? NX_ERROR_TIMEOUT : first;
+    EXPECT_EQ(example_motor_drive_step(&drive, now), expected);
+    EXPECT_FALSE(drive.borrowed);
+    EXPECT_EQ(drive.primary, expected);
+    EXPECT_EQ(drive.session.base.result, first);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ActiveUntilWithdrawal, DeferredFailure,
+    testing::Combine(testing::Values(NX_ERROR_STATE, NX_ERROR_IO),
+                     testing::Values(Later::Cancel, Later::Timeout,
+                                     Later::LimitsExpire),
+                     testing::Bool(), testing::Bool()));
+
+TEST_F(MotorDrive, StepReportsCancellationWithoutAnEarlierFault) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_EQ(nx_drive_inhibit(&drive.references, NX_ERROR_CANCELLED),
+              NX_SUCCESS);
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at),
+              NX_ERROR_CANCELLED);
+    EXPECT_FALSE(drive.borrowed);
+}
+
+TEST_F(MotorDrive, PublishedTaskTimeoutSurvivesFailedWithdrawalAndQuery) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_EQ(nx_drive_inhibit(&drive.references, NX_ERROR_TIMEOUT),
+              NX_SUCCESS);
+    stage.refuse_stop = true;
+    stage.state_result = NX_ERROR_IO;
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at),
+              NX_ERROR_BUSY);
+    EXPECT_TRUE(drive.borrowed);
+    stage.refuse_stop = false;
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at),
+              NX_ERROR_TIMEOUT);
+    EXPECT_FALSE(drive.borrowed);
+}
+
+TEST_F(MotorDrive, FirstTaskFailurePrecedesASecondaryStopError) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    stage.state_result = NX_ERROR_TIMEOUT;
+    stage.result = NX_ERROR_IO;
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at),
+              NX_ERROR_TIMEOUT);
+    EXPECT_FALSE(drive.borrowed);
+}
+
+TEST_F(MotorDrive, CallbackFailureSurvivesALaterFailedStateRead) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    nx_power_stage_plan_t plan{};
+    ++sample.plan_sequence;
+    ASSERT_EQ(callback(&plan), NX_ERROR_STATE);
+    stage.state_result = NX_ERROR_IO;
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at),
+              NX_ERROR_STATE);
+    EXPECT_FALSE(drive.borrowed);
+    EXPECT_EQ(drive.primary, NX_ERROR_STATE);
+    EXPECT_EQ(drive.session.base.result, NX_ERROR_STATE);
+}
+
 TEST_F(MotorDrive, ActualSpiRotorFeedsMotorWithoutAQuadratureEncoder) {
     example_test::As5047pWire wire;
     const nx_as5047p_config_t sensor_config = {
@@ -885,23 +1010,8 @@ TEST_F(MotorDrive, ActualSpiRotorFeedsMotorWithoutAQuadratureEncoder) {
 }
 
 TEST_F(MotorDrive, QualifiedTaskLimitsFeedActualAxisAndFiniteFastReferences) {
-    auto config = configuration();
-    config.run_duration_us = 30000;
-    config.iq_a = 2;
-    ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
-              NX_SUCCESS);
-    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
-    ASSERT_EQ(cycles(6), NX_SUCCESS);
     example_motor_drive_limits_t limits{};
-    limits.current = {-0.25F, 0.25F};
-    limits.sampled_at = sample.observed_at;
-    limits.valid_until = sample.observed_at + 10000;
-    limits.clock_domain = 1;
-    limits.epoch = 9;
-    limits.revision = 1;
-    ASSERT_EQ(
-        example_motor_drive_set_limits(&drive, &limits, sample.observed_at),
-        NX_SUCCESS);
+    ASSERT_NO_FATAL_FAILURE(start_limited(limits));
     ASSERT_EQ(cycles(3), NX_SUCCESS);
     EXPECT_FLOAT_EQ(drive.axis_output.current_a, 0.25F);
     EXPECT_FLOAT_EQ(drive.context.fast.active.current.iq_a, 0.25F);
