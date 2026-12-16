@@ -13,7 +13,6 @@
 #include <gtest/gtest.h>
 
 using testing::_;
-using testing::Invoke;
 using testing::NiceMock;
 using testing::Return;
 
@@ -61,17 +60,17 @@ class FifoAcquisition : public testing::Test {
 
     void SetUp() override {
         platform_owner = &uart;
-        ON_CALL(uart, submit(_)).WillByDefault(Invoke([](auto* request) {
+        ON_CALL(uart, submit(_)).WillByDefault([](auto* request) {
             return nx_request_admit(&request->base, NX_REQUEST_ACTIVE);
-        }));
-        ON_CALL(uart, cancel(_)).WillByDefault(Invoke([](auto* request) {
+        });
+        ON_CALL(uart, cancel(_)).WillByDefault([](auto* request) {
             return nx_request_transition(&request->base, NX_REQUEST_DRAINING);
-        }));
+        });
         ON_CALL(uart, read(_, _, _))
-            .WillByDefault(Invoke([](uint8_t*, size_t, size_t* count) {
+            .WillByDefault([](uint8_t*, size_t, size_t* count) {
                 *count = 0U;
                 return NX_ERROR_EMPTY;
-            }));
+            });
         ON_CALL(uart, stop()).WillByDefault(Return(NX_SUCCESS));
     }
     void initialize() {
@@ -99,13 +98,12 @@ TEST_F(FifoAcquisition, ReadsWhileTxIsActiveWithoutRewritingBorrowedPayload) {
     unsigned received = 0U;
     EXPECT_CALL(uart, read(_, _, _))
         .Times(2)
-        .WillRepeatedly(
-            Invoke([&](uint8_t* out, size_t capacity, size_t* count) {
-                EXPECT_GE(capacity, 1U);
-                out[0] = received++ == 0U ? 7U : 80U;
-                *count = 1U;
-                return NX_SUCCESS;
-            }));
+        .WillRepeatedly([&](uint8_t* out, size_t capacity, size_t* count) {
+            EXPECT_GE(capacity, 1U);
+            out[0] = received++ == 0U ? 7U : 80U;
+            *count = 1U;
+            return NX_SUCCESS;
+        });
     EXPECT_EQ(fifo_acquisition_step(&state, 100U), NX_SUCCESS);
     std::array<uint8_t, FIFO_ACQUISITION_TX_BYTES> borrowed{};
     std::memcpy(borrowed.data(), state.transmit, borrowed.size());
@@ -121,7 +119,7 @@ TEST_F(FifoAcquisition, SettledResultPrecedesTheNextSequenceAndPayloadReuse) {
     unsigned sequence = 0U;
     EXPECT_CALL(uart, submit(&state.request))
         .Times(2)
-        .WillRepeatedly(Invoke([&](nx_uart_tx_request_t* request) {
+        .WillRepeatedly([&](nx_uart_tx_request_t* request) {
             EXPECT_EQ(request->data, state.transmit);
             EXPECT_EQ(request->length, FIFO_ACQUISITION_TX_BYTES);
             EXPECT_EQ(nx_request_state(&request->base), NX_REQUEST_READY);
@@ -135,16 +133,16 @@ TEST_F(FifoAcquisition, SettledResultPrecedesTheNextSequenceAndPayloadReuse) {
             EXPECT_EQ(request->data[12], 7U ^ sequence ^ 12U);
             ++sequence;
             return nx_request_admit(&request->base, NX_REQUEST_ACTIVE);
-        }));
+        });
     ASSERT_EQ(fifo_acquisition_step(&state, 100U), NX_SUCCESS);
     std::array<uint8_t, FIFO_ACQUISITION_TX_BYTES> first{};
     std::memcpy(first.data(), state.transmit, first.size());
-    EXPECT_CALL(uart, service()).WillOnce(Invoke([&] {
+    EXPECT_CALL(uart, service()).WillOnce([&] {
         EXPECT_EQ(std::memcmp(first.data(), state.transmit, first.size()), 0);
         EXPECT_EQ(nx_request_state(&state.request.base), NX_REQUEST_ACTIVE);
         EXPECT_TRUE(state.borrowed);
         settle();
-    }));
+    });
     EXPECT_EQ(fifo_acquisition_step(&state, 110U), NX_SUCCESS);
     EXPECT_EQ(sequence, 2U);
     EXPECT_EQ(state.accepted_requests, 2U);
@@ -158,12 +156,12 @@ TEST_F(FifoAcquisition, SettledResultPrecedesTheNextSequenceAndPayloadReuse) {
 TEST_F(FifoAcquisition, OverflowKeepsItsValidPrefixWithoutInventingLostBytes) {
     initialize();
     EXPECT_CALL(uart, read(_, _, _))
-        .WillOnce(Invoke([](uint8_t* out, size_t, size_t* count) {
+        .WillOnce([](uint8_t* out, size_t, size_t* count) {
             out[0] = 7U;
             out[1] = 80U;
             *count = 2U;
             return NX_ERROR_OVERFLOW;
-        }));
+        });
     EXPECT_EQ(fifo_acquisition_step(&state, 100U), NX_ERROR_OVERFLOW);
     EXPECT_EQ(state.received_count, 2U);
     EXPECT_EQ(state.received[0], 7U);
@@ -176,11 +174,11 @@ TEST_F(FifoAcquisition, ReadIoKeepsCopiedPrefixAndRetainsTheAcceptedTxLoan) {
     initialize();
     fifo_acquisition_step(&state, 100U);
     EXPECT_CALL(uart, read(_, _, _))
-        .WillOnce(Invoke([](uint8_t* out, size_t, size_t* count) {
+        .WillOnce([](uint8_t* out, size_t, size_t* count) {
             out[0] = 7U;
             *count = 1U;
             return NX_ERROR_IO;
-        }));
+        });
     EXPECT_CALL(uart, stop()).Times(0);
     EXPECT_EQ(fifo_acquisition_step(&state, 110U), NX_ERROR_IO);
     EXPECT_EQ(state.received_count, 1U);
@@ -208,9 +206,9 @@ TEST_F(FifoAcquisition, LateWireSettlementAllowsCloseButKeepsTheFirstFailure) {
     fifo_acquisition_close(&state, 110U);
     fifo_acquisition_step(&state, 110U);
     fifo_acquisition_step(&state, 160U);
-    EXPECT_CALL(uart, service()).WillOnce(Invoke([this] {
+    EXPECT_CALL(uart, service()).WillOnce([this] {
         settle(NX_ERROR_CANCELLED, 3U);
-    }));
+    });
     EXPECT_CALL(uart, stop()).WillOnce(Return(NX_SUCCESS));
     EXPECT_EQ(fifo_acquisition_step(&state, 170U), NX_ERROR_TIMEOUT);
     EXPECT_FALSE(state.borrowed);
@@ -224,9 +222,9 @@ TEST_F(FifoAcquisition, RefusedCancelDoesNotBecomeAcknowledgementOrRelease) {
     fifo_acquisition_close(&state, 110U);
     EXPECT_CALL(uart, cancel(&state.request))
         .WillOnce(Return(NX_ERROR_IO))
-        .WillOnce(Invoke([](auto* request) {
+        .WillOnce([](auto* request) {
             return nx_request_transition(&request->base, NX_REQUEST_DRAINING);
-        }));
+        });
     EXPECT_CALL(uart, stop()).Times(0);
     EXPECT_EQ(fifo_acquisition_step(&state, 110U), NX_ERROR_IO);
     EXPECT_FALSE(state.cancel_sent);
@@ -241,9 +239,9 @@ TEST_F(FifoAcquisition, FiniteWindowClosesAdmissionAndRequiresRealSettlement) {
     EXPECT_CALL(uart, submit(_)).Times(1);
     fifo_acquisition_step(&state, 100U);
     EXPECT_CALL(uart, cancel(&state.request)).Times(1);
-    EXPECT_CALL(uart, service()).WillOnce(Invoke([this] {
+    EXPECT_CALL(uart, service()).WillOnce([this] {
         settle(NX_ERROR_CANCELLED, 3U);
-    }));
+    });
     EXPECT_CALL(uart, stop()).WillOnce(Return(NX_SUCCESS));
     EXPECT_EQ(fifo_acquisition_step(&state, 1100U), NX_SUCCESS);
     EXPECT_EQ(state.phase, FIFO_ACQUISITION_CLOSED);
@@ -257,11 +255,11 @@ TEST_F(FifoAcquisition, ExhaustedRxCaptureStopsAdmissionWithoutReclaimingTx) {
     initialize();
     EXPECT_CALL(uart, submit(_)).Times(1);
     ON_CALL(uart, read(_, _, _))
-        .WillByDefault(Invoke([](uint8_t* out, size_t capacity, size_t* count) {
+        .WillByDefault([](uint8_t* out, size_t capacity, size_t* count) {
             std::memset(out, 0, capacity);
             *count = capacity;
             return NX_SUCCESS;
-        }));
+        });
     for (unsigned index = 0U; index < 129U; ++index) {
         fifo_acquisition_step(&state, 100U + 10U * index);
     }
@@ -291,11 +289,11 @@ TEST_F(FifoAcquisition, CloseWaitsForTheBufferedRxTailToBecomeEmpty) {
     settle();
     fifo_acquisition_close(&state, 110U);
     EXPECT_CALL(uart, read(_, _, _))
-        .WillOnce(Invoke([](uint8_t* out, size_t, size_t* count) {
+        .WillOnce([](uint8_t* out, size_t, size_t* count) {
             out[0] = 7U;
             *count = 1U;
             return NX_SUCCESS;
-        }));
+        });
     EXPECT_CALL(uart, stop()).Times(0);
     fifo_acquisition_step(&state, 110U);
     testing::Mock::VerifyAndClearExpectations(&uart);

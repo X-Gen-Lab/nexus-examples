@@ -19,7 +19,6 @@
 
 namespace {
 using testing::_;
-using testing::Invoke;
 using testing::Return;
 
 class NetworkPorts {
@@ -245,12 +244,12 @@ class GatewayApplication : public testing::Test {
         ON_CALL(mock, TcpStart(_, _, _)).WillByDefault(Return(NX_SUCCESS));
         ON_CALL(mock, TcpService(_)).WillByDefault(Return(NX_SUCCESS));
         ON_CALL(mock, TcpState(_, _))
-            .WillByDefault(Invoke(
+            .WillByDefault(
                 [](const nx_lwip_tcp_t*, nx_lwip_tcp_diagnostic_t* state) {
                     *state = {};
                     state->state = NX_LWIP_TCP_ESTABLISHED;
                     return NX_SUCCESS;
-                }));
+                });
         ON_CALL(mock, TcpAbort(_)).WillByDefault(Return(NX_SUCCESS));
         ON_CALL(mock, TcpClose(_, _)).WillByDefault(Return(NX_SUCCESS));
         ON_CALL(mock, TcpStream(_)).WillByDefault(Return(&stream));
@@ -260,19 +259,19 @@ class GatewayApplication : public testing::Test {
         ON_CALL(mock, TlsAbort(_)).WillByDefault(Return(NX_SUCCESS));
         ON_CALL(mock, TlsClose(_, _)).WillByDefault(Return(NX_SUCCESS));
         ON_CALL(mock, TlsRead(_, _, _, _, _))
-            .WillByDefault(Invoke([](nx_tls_session_t*, uint8_t*, size_t,
-                                     size_t* bytes, nx_time_us_t) {
+            .WillByDefault([](nx_tls_session_t*, uint8_t*, size_t,
+                              size_t* bytes, nx_time_us_t) {
                 *bytes = 0U;
                 return NX_SUCCESS;
-            }));
+            });
         ON_CALL(mock, TlsStream(_)).WillByDefault(Return(&stream));
         ON_CALL(mock, TlsState(_, _))
             .WillByDefault(
-                Invoke([](const nx_tls_session_t*, nx_tls_diagnostic_t* state) {
+                [](const nx_tls_session_t*, nx_tls_diagnostic_t* state) {
                     *state = {};
                     state->state = NX_TLS_ESTABLISHED;
                     return NX_SUCCESS;
-                }));
+                });
     }
     void TearDown() override {
         hold_mqtt_deinit_once = false;
@@ -383,10 +382,10 @@ TEST_F(GatewayApplication, RouteLossAfterTcpProgressAbortsBeforeTls) {
     config.route_check = [](void* context, nx_time_us_t) -> nx_result_t {
         return *static_cast<bool*>(context) ? NX_SUCCESS : NX_ERROR_IO;
     };
-    EXPECT_CALL(mock, TcpService(_)).WillOnce(Invoke([&](nx_lwip_tcp_t*) {
+    EXPECT_CALL(mock, TcpService(_)).WillOnce([&](nx_lwip_tcp_t*) {
         valid = false;
         return NX_SUCCESS;
-    }));
+    });
     EXPECT_CALL(mock, TlsInit(_, _, _)).Times(0);
     EXPECT_CALL(mock, TcpAbort(_)).Times(1);
     EXPECT_EQ(example_gateway_run(&application, &config, &report), NX_ERROR_IO);
@@ -498,11 +497,10 @@ TEST_F(GatewayApplication, WatchdogFailureNeverErasesAConfirmedDeliveryFact) {
     nx_watchdog_port_t watchdog{};
     config.watchdog = &watchdog;
     EXPECT_CALL(mock, WatchdogState(&watchdog, _))
-        .WillOnce(
-            Invoke([](const nx_watchdog_port_t*, nx_watchdog_state_t* state) {
-                *state = {10000000U, 10000000U, true, true, false};
-                return NX_SUCCESS;
-            }));
+        .WillOnce([](const nx_watchdog_port_t*, nx_watchdog_state_t* state) {
+            *state = {10000000U, 10000000U, true, true, false};
+            return NX_SUCCESS;
+        });
     EXPECT_CALL(mock, WatchdogFeed(&watchdog))
         .WillOnce(Return(NX_SUCCESS))
         .WillOnce(Return(NX_ERROR_IO));
@@ -549,14 +547,13 @@ TEST_F(GatewayApplication, ActualTlsFailureSnapshotSurvivesBackendCleanup) {
     config.policy.attempts_limit = 1U;
     EXPECT_CALL(mock, TlsHandshake(_, _)).WillOnce(Return(NX_ERROR_IO));
     EXPECT_CALL(mock, TlsState(_, _))
-        .WillOnce(
-            Invoke([](const nx_tls_session_t*, nx_tls_diagnostic_t* state) {
-                *state = {};
-                state->state = NX_TLS_FAILED;
-                state->result = NX_ERROR_IO;
-                state->library_error = -30592;
-                return NX_SUCCESS;
-            }));
+        .WillOnce([](const nx_tls_session_t*, nx_tls_diagnostic_t* state) {
+            *state = {};
+            state->state = NX_TLS_FAILED;
+            state->result = NX_ERROR_IO;
+            state->library_error = -30592;
+            return NX_SUCCESS;
+        });
     EXPECT_EQ(example_gateway_run(&application, &config, &report), NX_ERROR_IO);
     EXPECT_TRUE(report.tls_snapshot_valid);
     EXPECT_EQ(report.tls_before_cleanup.state, NX_TLS_FAILED);

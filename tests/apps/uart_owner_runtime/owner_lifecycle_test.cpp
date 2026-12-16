@@ -17,7 +17,6 @@ extern "C" bool example_threadx_keeps_platform(void);
 
 namespace {
 using ::testing::InSequence;
-using ::testing::Invoke;
 using ::testing::Return;
 using ::testing::StrictMock;
 
@@ -84,7 +83,7 @@ class Lifecycle : public ::testing::Test {
 
 TEST_F(Lifecycle, ClosesAdmissionBeforeProducerJoinThenReclaimsAfterAllJoins) {
     InSequence order;
-    EXPECT_CALL(shutdown, producers()).WillOnce(Invoke([&] {
+    EXPECT_CALL(shutdown, producers()).WillOnce([&] {
         nx_request_t request{};
         nx_request_initialize(&request);
         EXPECT_EQ(nx_request_prepare(&request, NX_DEADLINE_NEVER), NX_SUCCESS);
@@ -95,7 +94,7 @@ TEST_F(Lifecycle, ClosesAdmissionBeforeProducerJoinThenReclaimsAfterAllJoins) {
             NX_ERROR_STATE);
         EXPECT_EQ(nx_request_state(&request), NX_REQUEST_READY);
         return NX_SUCCESS;
-    }));
+    });
     EXPECT_CALL(shutdown, owner()).WillOnce(Return(NX_SUCCESS));
     EXPECT_CALL(shutdown, publishers()).WillOnce(Return(NX_SUCCESS));
     EXPECT_CALL(shutdown, reclaim()).WillOnce(Return(NX_SUCCESS));

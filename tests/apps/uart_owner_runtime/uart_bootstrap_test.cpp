@@ -19,7 +19,6 @@
 namespace {
 using ::testing::_;
 using ::testing::InSequence;
-using ::testing::Invoke;
 using ::testing::Return;
 using ::testing::StrictMock;
 
@@ -103,23 +102,19 @@ TEST_F(UartBootstrap, PartialNotificationFailureRollsBackOnlyCreatedObjects) {
                 .WillOnce(Return(
                     nx_platform_start_result_t{NX_SUCCESS, NX_SUCCESS, 0}));
             EXPECT_CALL(ports, run());
-            EXPECT_CALL(ports, notify(_))
-                .WillOnce(Invoke([&](nx_notify_t* value) {
-                    created = value;
-                    return NX_SUCCESS;
-                }));
+            EXPECT_CALL(ports, notify(_)).WillOnce([&](nx_notify_t* value) {
+                created = value;
+                return NX_SUCCESS;
+            });
             EXPECT_CALL(ports, notify(_)).WillOnce(Return(NX_ERROR_IO));
             EXPECT_CALL(ports, attach(nullptr)).WillOnce(Return(NX_SUCCESS));
             EXPECT_CALL(ports, uart_stop()).WillOnce(Return(NX_SUCCESS));
-            EXPECT_CALL(ports, destroy(_))
-                .WillOnce(Invoke([&](nx_notify_t* value) {
-                    EXPECT_EQ(value, created);
-                    return NX_SUCCESS;
-                }));
+            EXPECT_CALL(ports, destroy(_)).WillOnce([&](nx_notify_t* value) {
+                EXPECT_EQ(value, created);
+                return NX_SUCCESS;
+            });
             EXPECT_CALL(ports, platform_stop()).WillOnce(Return(NX_SUCCESS));
-            EXPECT_CALL(ports, fault()).WillOnce(Invoke([] {
-                throw Parked{};
-            }));
+            EXPECT_CALL(ports, fault()).WillOnce([] { throw Parked{}; });
             EXPECT_THROW((void)example_uart_mcu_main(), Parked);
             _exit(::testing::Mock::VerifyAndClearExpectations(&ports) &&
                           !::testing::Test::HasFailure()
@@ -144,46 +139,40 @@ TEST_F(UartBootstrap,
             EXPECT_CALL(ports, run());
             EXPECT_CALL(ports, notify(_))
                 .Times(4)
-                .WillRepeatedly(Invoke([&](nx_notify_t* value) {
+                .WillRepeatedly([&](nx_notify_t* value) {
                     notifications[index++] = value;
                     return NX_SUCCESS;
-                }));
+                });
             EXPECT_CALL(ports, attach(::testing::NotNull()))
                 .WillOnce(Return(NX_SUCCESS));
             EXPECT_CALL(ports, create(_, _, _, 2U))
-                .WillOnce(
-                    Invoke([&](nx_task_t* value, void*, size_t, uint32_t) {
-                        created = value;
-                        return NX_SUCCESS;
-                    }));
+                .WillOnce([&](nx_task_t* value, void*, size_t, uint32_t) {
+                    created = value;
+                    return NX_SUCCESS;
+                });
             EXPECT_CALL(ports, create(_, _, _, 3U))
-                .WillOnce(
-                    Invoke([&](nx_task_t* value, void*, size_t, uint32_t) {
-                        attempted = value;
-                        return NX_ERROR_IO;
-                    }));
-            EXPECT_CALL(ports, discard(_))
-                .WillOnce(Invoke([&](nx_task_t* value) {
-                    EXPECT_EQ(value, attempted);
-                    return NX_SUCCESS;
-                }));
-            EXPECT_CALL(ports, discard(_))
-                .WillOnce(Invoke([&](nx_task_t* value) {
-                    EXPECT_EQ(value, created);
-                    return NX_SUCCESS;
-                }));
+                .WillOnce([&](nx_task_t* value, void*, size_t, uint32_t) {
+                    attempted = value;
+                    return NX_ERROR_IO;
+                });
+            EXPECT_CALL(ports, discard(_)).WillOnce([&](nx_task_t* value) {
+                EXPECT_EQ(value, attempted);
+                return NX_SUCCESS;
+            });
+            EXPECT_CALL(ports, discard(_)).WillOnce([&](nx_task_t* value) {
+                EXPECT_EQ(value, created);
+                return NX_SUCCESS;
+            });
             EXPECT_CALL(ports, attach(nullptr)).WillOnce(Return(NX_SUCCESS));
             EXPECT_CALL(ports, uart_stop()).WillOnce(Return(NX_SUCCESS));
             EXPECT_CALL(ports, destroy(_))
                 .Times(4)
-                .WillRepeatedly(Invoke([&](nx_notify_t* value) {
+                .WillRepeatedly([&](nx_notify_t* value) {
                     EXPECT_EQ(value, notifications[--index]);
                     return NX_SUCCESS;
-                }));
+                });
             EXPECT_CALL(ports, platform_stop()).WillOnce(Return(NX_SUCCESS));
-            EXPECT_CALL(ports, fault()).WillOnce(Invoke([] {
-                throw Parked{};
-            }));
+            EXPECT_CALL(ports, fault()).WillOnce([] { throw Parked{}; });
             EXPECT_THROW((void)example_uart_mcu_main(), Parked);
             _exit(::testing::Mock::VerifyAndClearExpectations(&ports) &&
                           !::testing::Test::HasFailure()
@@ -220,26 +209,25 @@ TEST_P(RetainedWorkerFailure, CandidateMustWithdrawBeforeEarlierEffects) {
             EXPECT_CALL(ports, run());
             EXPECT_CALL(ports, notify(_))
                 .Times(4)
-                .WillRepeatedly(Invoke([&](nx_notify_t* value) {
+                .WillRepeatedly([&](nx_notify_t* value) {
                     notifications[notified++] = value;
                     return NX_SUCCESS;
-                }));
+                });
             EXPECT_CALL(ports, attach(::testing::NotNull()))
                 .WillOnce(Return(NX_SUCCESS));
             EXPECT_CALL(ports, create(_, _, _, _))
                 .Times(static_cast<int>(selected.failed_index + 1U))
-                .WillRepeatedly(
-                    Invoke([&](nx_task_t* value, void*, size_t, uint32_t) {
-                        candidates[created] = value;
-                        value->live = true;
-                        return created++ == selected.failed_index ? NX_ERROR_IO
-                                                                  : NX_SUCCESS;
-                    }));
+                .WillRepeatedly([&](nx_task_t* value, void*, size_t, uint32_t) {
+                    candidates[created] = value;
+                    value->live = true;
+                    return created++ == selected.failed_index ? NX_ERROR_IO
+                                                              : NX_SUCCESS;
+                });
             EXPECT_CALL(ports, discard(_))
                 .Times(static_cast<int>(selected.discard_result == NX_SUCCESS
                                             ? selected.failed_index + 1U
                                             : 1U))
-                .WillRepeatedly(Invoke([&](nx_task_t* value) {
+                .WillRepeatedly([&](nx_task_t* value) {
                     EXPECT_EQ(value, candidates[withdrawing - 1U]);
                     if (value != candidates[withdrawing - 1U]) {
                         /* Bound the pre-fix failure without entering its park
@@ -252,27 +240,27 @@ TEST_P(RetainedWorkerFailure, CandidateMustWithdrawBeforeEarlierEffects) {
                         --withdrawing;
                     }
                     return selected.discard_result;
-                }));
+                });
             if (selected.discard_result == NX_SUCCESS) {
                 EXPECT_CALL(ports, attach(nullptr))
                     .WillOnce(Return(NX_SUCCESS));
                 EXPECT_CALL(ports, uart_stop()).WillOnce(Return(NX_SUCCESS));
                 EXPECT_CALL(ports, destroy(_))
                     .Times(4)
-                    .WillRepeatedly(Invoke([&](nx_notify_t* value) {
+                    .WillRepeatedly([&](nx_notify_t* value) {
                         EXPECT_EQ(value, notifications[--notified]);
                         return NX_SUCCESS;
-                    }));
+                    });
                 EXPECT_CALL(ports, platform_stop())
                     .WillOnce(Return(NX_SUCCESS));
             }
-            EXPECT_CALL(ports, fault()).WillOnce(Invoke([&] {
+            EXPECT_CALL(ports, fault()).WillOnce([&] {
                 for (size_t i = 0U; i < created; ++i) {
                     EXPECT_EQ(candidates[i]->live,
                               selected.discard_result != NX_SUCCESS);
                 }
                 throw Parked{};
-            }));
+            });
             EXPECT_THROW((void)example_uart_mcu_main(), Parked);
             _exit(::testing::Mock::VerifyAndClearExpectations(&ports) &&
                           !::testing::Test::HasFailure()

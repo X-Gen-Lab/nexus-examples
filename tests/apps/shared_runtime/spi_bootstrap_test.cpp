@@ -17,7 +17,6 @@
 namespace {
 using ::testing::_;
 using ::testing::InSequence;
-using ::testing::Invoke;
 using ::testing::Return;
 using ::testing::StrictMock;
 
@@ -57,14 +56,14 @@ TEST_F(SpiBootstrap, CoordinatorCreationIsInsideTheKernelEntry) {
                     nx_platform_start_result_t{NX_SUCCESS, NX_SUCCESS, 0}));
             EXPECT_CALL(ports, run());
             EXPECT_CALL(ports, create(_, _, 2U))
-                .WillOnce(Invoke([](void* stack, size_t bytes, uint32_t) {
+                .WillOnce([](void* stack, size_t bytes, uint32_t) {
                     EXPECT_EQ(reinterpret_cast<uintptr_t>(stack) %
                                   NX_OS_STACK_ALIGNMENT,
                               0U);
                     EXPECT_EQ(bytes,
                               configMINIMAL_STACK_SIZE * sizeof(StackType_t));
                     return NX_SUCCESS;
-                }));
+                });
             example_spi_report_t report{};
             EXPECT_THROW((void)example_shared_spi_run(&report), Entered);
             _exit(::testing::Mock::VerifyAndClearExpectations(&ports) &&
@@ -85,9 +84,7 @@ TEST_F(SpiBootstrap, FailedCreationStopsInfrastructureBeforeTerminalPolicy) {
             EXPECT_CALL(ports, run());
             EXPECT_CALL(ports, create(_, _, 2U)).WillOnce(Return(NX_ERROR_IO));
             EXPECT_CALL(ports, platform_stop()).WillOnce(Return(NX_SUCCESS));
-            EXPECT_CALL(ports, fault()).WillOnce(Invoke([] {
-                throw Parked{};
-            }));
+            EXPECT_CALL(ports, fault()).WillOnce([] { throw Parked{}; });
             example_spi_report_t report{};
             EXPECT_THROW((void)example_shared_spi_run(&report), Parked);
             _exit(::testing::Mock::VerifyAndClearExpectations(&ports) &&

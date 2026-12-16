@@ -16,7 +16,6 @@
 
 namespace {
 using ::testing::_;
-using ::testing::Invoke;
 using ::testing::Return;
 using ::testing::StrictMock;
 
@@ -63,9 +62,9 @@ TEST_F(ReferenceBootstrap, CreatesAlignedByteSizedTaskInsideKernelEntry) {
             Return(nx_platform_start_result_t{NX_SUCCESS, NX_SUCCESS, 0}));
     EXPECT_CALL(ports, run()).WillOnce(Return(NX_SUCCESS));
     EXPECT_CALL(ports, task_start(_, _, _, _, _, _, _))
-        .WillOnce(Invoke([](nx_task_t* task, const char* name, void* stack,
-                            size_t bytes, uint32_t priority,
-                            void (*entry)(void*), void* context) {
+        .WillOnce([](nx_task_t* task, const char* name, void* stack,
+                     size_t bytes, uint32_t priority, void (*entry)(void*),
+                     void* context) {
             EXPECT_NE(task, nullptr);
             EXPECT_STREQ(name, "reference");
             EXPECT_NE(stack, nullptr);
@@ -76,7 +75,7 @@ TEST_F(ReferenceBootstrap, CreatesAlignedByteSizedTaskInsideKernelEntry) {
             EXPECT_NE(entry, nullptr);
             EXPECT_EQ(context, nullptr);
             return NX_SUCCESS;
-        }));
+        });
     /* The mock returns an OS failure after invoking bootstrap. Production
      * successful nx_os_run does not return; main preserves its error exit.
      */

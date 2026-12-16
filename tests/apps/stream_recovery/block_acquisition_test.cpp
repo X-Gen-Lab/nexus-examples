@@ -13,7 +13,6 @@
 #include <gtest/gtest.h>
 
 using testing::_;
-using testing::Invoke;
 using testing::NiceMock;
 using testing::Return;
 
@@ -39,8 +38,7 @@ class Blocks : public testing::Test {
             slots[i].capacity = sizeof(payload[i]);
         }
         ASSERT_EQ(nx_stream_initialize(&stream, slots, 3U), NX_SUCCESS);
-        ON_CALL(release, release(_, _))
-            .WillByDefault(Invoke(nx_stream_release));
+        ON_CALL(release, release(_, _)).WillByDefault(nx_stream_release);
     }
 
     void publish(size_t bytes = 8U, uint32_t flags = 0U) {
@@ -88,10 +86,10 @@ class AdcAcquisition : public Blocks {
         operations.stream_stop = [](void* context) {
             return static_cast<AdcBoundary*>(context)->stop();
         };
-        ON_CALL(model, info(_)).WillByDefault(Invoke([](nx_adc_info_t* info) {
+        ON_CALL(model, info(_)).WillByDefault([](nx_adc_info_t* info) {
             *info = {12U, 3300U, 2U};
             return NX_SUCCESS;
-        }));
+        });
         ON_CALL(model, start(_, _)).WillByDefault(Return(NX_SUCCESS));
         ON_CALL(model, service()).WillByDefault(Return(NX_SUCCESS));
         ON_CALL(model, stop()).WillByDefault(Return(NX_SUCCESS));
@@ -156,11 +154,11 @@ TEST_F(AdcAcquisition, ReleaseFailureKeepsExactLoanWithoutDoubleProcessing) {
     EXPECT_EQ(slots[0].state, NX_STREAM_SLOT_BORROWED);
     EXPECT_TRUE(app.active);
     EXPECT_CALL(release, release(&stream, &app.pending))
-        .WillOnce(Invoke([&](nx_stream_t* s, const nx_stream_block_t* block) {
+        .WillOnce([&](nx_stream_t* s, const nx_stream_block_t* block) {
             EXPECT_EQ(block->epoch, token.epoch);
             EXPECT_EQ(block->slot, token.slot);
             return nx_stream_release(s, block);
-        }));
+        });
     EXPECT_EQ(example_adc_acquisition_step(&app, 12U), NX_ERROR_IO);
     EXPECT_FALSE(app.active);
     EXPECT_EQ(app.blocks, 1U);
@@ -293,30 +291,29 @@ class AudioAcquisition : public Blocks {
         operations.stop = [](void* context) {
             return static_cast<AudioBoundary*>(context)->stop();
         };
-        ON_CALL(model, layout(_))
-            .WillByDefault(Invoke([](nx_audio_layout_t* layout) {
-                *layout = {NX_AUDIO_STORAGE_LITTLE_ENDIAN,
-                           NX_FRAME_SAMPLE_LSB,
-                           3U,
-                           16U,
-                           16U,
-                           2U};
-                return NX_SUCCESS;
-            }));
+        ON_CALL(model, layout(_)).WillByDefault([](nx_audio_layout_t* layout) {
+            *layout = {NX_AUDIO_STORAGE_LITTLE_ENDIAN,
+                       NX_FRAME_SAMPLE_LSB,
+                       3U,
+                       16U,
+                       16U,
+                       2U};
+            return NX_SUCCESS;
+        });
         ON_CALL(model, start(_))
-            .WillByDefault(Invoke([&](nx_audio_blocks_request_t* request) {
+            .WillByDefault([&](nx_audio_blocks_request_t* request) {
                 session = request;
                 EXPECT_EQ(request->tx, nullptr);
                 EXPECT_EQ(request->rx, &stream);
                 return nx_request_admit(&request->base, NX_REQUEST_ACTIVE);
-            }));
+            });
         ON_CALL(model, service()).WillByDefault(Return(NX_SUCCESS));
-        ON_CALL(model, stop()).WillByDefault(Invoke([&]() {
+        ON_CALL(model, stop()).WillByDefault([&]() {
             if (nx_request_state(&session->base) != NX_REQUEST_SETTLED) {
                 nx_request_settle(&session->base, NX_ERROR_CANCELLED, 0U);
             }
             return NX_SUCCESS;
-        }));
+        });
     }
 
     nx_result_t start(size_t limit = 1U, size_t block_bytes = 8U) {
@@ -383,11 +380,11 @@ TEST_F(AudioAcquisition, FailedReleaseRetainsRequestAndExactBlock) {
 
 TEST_F(AudioAcquisition, QuarantinedStopKeepsSessionAndStorageLive) {
     ASSERT_EQ(start(), NX_SUCCESS);
-    EXPECT_CALL(model, stop()).WillOnce(Invoke([&]() {
+    EXPECT_CALL(model, stop()).WillOnce([&]() {
         EXPECT_EQ(nx_request_transition(&session->base, NX_REQUEST_QUARANTINED),
                   NX_SUCCESS);
         return NX_ERROR_IO;
-    }));
+    });
     EXPECT_EQ(example_audio_acquisition_step(&app, 110U), NX_ERROR_IO);
     EXPECT_TRUE(app.active);
     EXPECT_EQ(nx_request_state(&app.request.base), NX_REQUEST_QUARANTINED);
@@ -453,7 +450,7 @@ class AudioPlayback : public AudioAcquisition {
             ASSERT_EQ(nx_stream_publish(&tx, &fill, 8U, 0U), NX_SUCCESS);
         }
         ON_CALL(model, start(_))
-            .WillByDefault(Invoke([&](nx_audio_blocks_request_t* request) {
+            .WillByDefault([&](nx_audio_blocks_request_t* request) {
                 session = request;
                 EXPECT_EQ(request->tx, &tx);
                 nx_result_t result =
@@ -466,8 +463,8 @@ class AudioPlayback : public AudioAcquisition {
                     held[i] = true;
                 }
                 return NX_SUCCESS;
-            }));
-        ON_CALL(model, service()).WillByDefault(Invoke([&]() {
+            });
+        ON_CALL(model, service()).WillByDefault([&]() {
             EXPECT_TRUE(held[bank]);
             EXPECT_EQ(nx_stream_release(&tx, &hardware[bank]), NX_SUCCESS);
             held[bank] = false;
@@ -478,8 +475,8 @@ class AudioPlayback : public AudioAcquisition {
                 publish();
             }
             return NX_SUCCESS;
-        }));
-        ON_CALL(model, stop()).WillByDefault(Invoke([&]() {
+        });
+        ON_CALL(model, stop()).WillByDefault([&]() {
             for (size_t i = 0U; i < 2U; ++i) {
                 if (held[i]) {
                     EXPECT_EQ(nx_stream_release(&tx, &hardware[i]), NX_SUCCESS);
@@ -488,7 +485,7 @@ class AudioPlayback : public AudioAcquisition {
             }
             nx_request_settle(&session->base, NX_ERROR_CANCELLED, 8U);
             return NX_SUCCESS;
-        }));
+        });
     }
 
     nx_result_t play(bool duplex, size_t limit = 1U) {
@@ -534,7 +531,7 @@ TEST_F(AudioPlayback, DuplexJoinsBothDirectionsBeforeReportingCompletion) {
 
 TEST_F(AudioPlayback, DetachedTxDoesNotRevokeFailedRxConsumerLoan) {
     ASSERT_EQ(play(true), NX_SUCCESS);
-    EXPECT_CALL(release, release(&tx, _)).WillOnce(Invoke(nx_stream_release));
+    EXPECT_CALL(release, release(&tx, _)).WillOnce(nx_stream_release);
     EXPECT_CALL(release, release(&stream, _)).WillOnce(Return(NX_ERROR_IO));
     EXPECT_EQ(example_audio_acquisition_step(&app, 11U), NX_ERROR_IO);
     EXPECT_EQ(tx.outstanding, 0U);
@@ -543,19 +540,17 @@ TEST_F(AudioPlayback, DetachedTxDoesNotRevokeFailedRxConsumerLoan) {
     const auto token = app.pending;
     testing::Mock::VerifyAndClearExpectations(&release);
     EXPECT_CALL(release, release(&stream, &app.pending))
-        .WillOnce(
-            Invoke([&](nx_stream_t* value, const nx_stream_block_t* block) {
-                EXPECT_EQ(block->epoch, token.epoch);
-                return nx_stream_release(value, block);
-            }));
+        .WillOnce([&](nx_stream_t* value, const nx_stream_block_t* block) {
+            EXPECT_EQ(block->epoch, token.epoch);
+            return nx_stream_release(value, block);
+        });
     EXPECT_EQ(example_audio_acquisition_step(&app, 12U), NX_ERROR_IO);
     EXPECT_FALSE(app.active);
 }
 
 TEST_F(AudioPlayback, FailedTxQueueReleaseRetainsItsSeparateToken) {
     ASSERT_EQ(play(true), NX_SUCCESS);
-    EXPECT_CALL(release, release(&stream, _))
-        .WillOnce(Invoke(nx_stream_release));
+    EXPECT_CALL(release, release(&stream, _)).WillOnce(nx_stream_release);
     EXPECT_CALL(release, release(&tx, _)).WillOnce(Return(NX_ERROR_STATE));
     EXPECT_EQ(example_audio_acquisition_step(&app, 11U), NX_ERROR_STATE);
     ASSERT_TRUE(playback.has_pending);
@@ -565,11 +560,10 @@ TEST_F(AudioPlayback, FailedTxQueueReleaseRetainsItsSeparateToken) {
     const auto token = playback.pending;
     testing::Mock::VerifyAndClearExpectations(&release);
     EXPECT_CALL(release, release(&tx, &playback.pending))
-        .WillOnce(
-            Invoke([&](nx_stream_t* value, const nx_stream_block_t* block) {
-                EXPECT_EQ(block->epoch, token.epoch);
-                return nx_stream_release(value, block);
-            }));
+        .WillOnce([&](nx_stream_t* value, const nx_stream_block_t* block) {
+            EXPECT_EQ(block->epoch, token.epoch);
+            return nx_stream_release(value, block);
+        });
     EXPECT_EQ(example_audio_acquisition_step(&app, 12U), NX_ERROR_STATE);
     EXPECT_FALSE(app.active);
 }
@@ -577,11 +571,11 @@ TEST_F(AudioPlayback, FailedTxQueueReleaseRetainsItsSeparateToken) {
 TEST_F(AudioPlayback, QuarantinedDuplexKeepsBothSessionReferences) {
     ASSERT_EQ(play(true), NX_SUCCESS);
     ASSERT_EQ(example_audio_acquisition_cancel(&app), NX_SUCCESS);
-    EXPECT_CALL(model, stop()).WillOnce(Invoke([&]() {
+    EXPECT_CALL(model, stop()).WillOnce([&]() {
         EXPECT_EQ(nx_request_transition(&session->base, NX_REQUEST_QUARANTINED),
                   NX_SUCCESS);
         return NX_ERROR_IO;
-    }));
+    });
     EXPECT_EQ(example_audio_acquisition_step(&app, 11U), NX_ERROR_IO);
     EXPECT_TRUE(app.active);
     EXPECT_EQ(session->tx, &tx);

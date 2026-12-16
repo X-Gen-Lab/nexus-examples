@@ -45,12 +45,11 @@ TEST_F(BaremetalStop, DrainsBeforeStopAndReopensBeforeControllerResume) {
     testing::InSequence order;
     EXPECT_CALL(calls, Suspend()).WillOnce(testing::Return(NX_SUCCESS));
     EXPECT_CALL(calls, Enter(testing::_, &options, testing::_))
-        .WillOnce(testing::Invoke([](nx_clock_barrier_t,
-                                     const nx_stm32_power_options_t*,
-                                     nx_stm32_stop_receipt_t* receipt) {
+        .WillOnce([](nx_clock_barrier_t, const nx_stm32_power_options_t*,
+                     nx_stm32_stop_receipt_t* receipt) {
             *receipt = {41U, 42U, 1000U, 5U, true};
             return NX_SUCCESS;
-        }));
+        });
     EXPECT_CALL(calls, Reopen(testing::_))
         .WillOnce(testing::Return(NX_SUCCESS));
     EXPECT_CALL(calls, Resume()).WillOnce(testing::Return(restored));

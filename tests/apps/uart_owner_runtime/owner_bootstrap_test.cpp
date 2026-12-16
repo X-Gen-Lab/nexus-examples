@@ -17,7 +17,6 @@
 
 namespace {
 using ::testing::InSequence;
-using ::testing::Invoke;
 using ::testing::Return;
 using ::testing::StrictMock;
 
@@ -96,7 +95,7 @@ TEST_F(Bootstrap,
     effects = {1, 2, true, true, true, false, EXAMPLE_WORKERS_NATIVE_RUNNING};
     InSequence order;
     EXPECT_CALL(actions, workers(EXAMPLE_WORKERS_NATIVE_RUNNING, 2))
-        .WillOnce(Invoke([&](example_owner_workers_t, size_t) {
+        .WillOnce([&](example_owner_workers_t, size_t) {
             nx_request_t request{};
             nx_request_initialize(&request);
             EXPECT_EQ(nx_request_prepare(&request, NX_DEADLINE_NEVER),
@@ -107,7 +106,7 @@ TEST_F(Bootstrap,
                                           &ticket),
                       NX_ERROR_STATE);
             return NX_SUCCESS;
-        }));
+        });
     EXPECT_CALL(actions, publishers()).WillOnce(Return(NX_SUCCESS));
     EXPECT_CALL(actions, notification(0)).WillOnce(Return(NX_SUCCESS));
     EXPECT_CALL(actions, platform()).WillOnce(Return(NX_SUCCESS));
