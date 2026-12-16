@@ -27,7 +27,7 @@ target_link_libraries(
     network_gateway_delivery_test
     PRIVATE
         Nexus::FlashDB
-        Nexus::Algorithms
+        Nexus::AlgorithmsEndian
         Nexus::LwIPManagedTCP
         Nexus::LwIPManagedServices
         Nexus::WallClock

@@ -32,11 +32,13 @@ set_property(
 target_link_libraries(
     example_motor_drive_single
     PUBLIC
+        Nexus::AxisControl
         Nexus::DriveControl
         Nexus::CurrentControl
-        Nexus::ModulationControl
+        Nexus::ModulationBus
         Nexus::IOPowerStage
-        Nexus::Algorithms
+        Nexus::AlgorithmsMotion
+        Nexus::CoreTime
         example_motor_rotor
         example_motor_bus
     PRIVATE Nexus::Arch nexus_owned_warnings nexus_build_options

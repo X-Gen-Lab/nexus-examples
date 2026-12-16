@@ -12,7 +12,7 @@ target_include_directories(
 )
 target_link_libraries(
     example_pmsm_plant
-    PUBLIC Nexus::Core
+    PUBLIC Nexus::CoreTypes
     PRIVATE nexus_owned_warnings nexus_build_options
 )
 if(NOT MSVC)

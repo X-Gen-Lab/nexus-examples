@@ -55,7 +55,7 @@ set_target_properties(power_reference_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     power_reference_test
     PRIVATE
-        Nexus::Core
+        Nexus::Platform
         Nexus::ClockDomain
         Nexus::IORTC
         GTest::gmock_main

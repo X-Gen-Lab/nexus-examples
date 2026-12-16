@@ -6,8 +6,8 @@
  * \date            2026-10-09
  * \copyright       Copyright (c) 2026 Nexus Team
  */
+#include "modbus_uart.h"
 #include "nexus/components/log.h"
-#include "nexus/components/modbus_rtu.h"
 #include "nexus/io/native/model.h"
 #include "nexus_bindings.h"
 #include "nexus_factory_strong.h"
@@ -17,11 +17,9 @@
 /** \brief The application owns its bank, transport borrow and model storage. */
 typedef struct {
     uint16_t values[8];
-    nx_uart_tx_request_t transmit;
+    example_modbus_uart_t transport;
     nx_uart_rx_event_t receive[32];
     uint8_t wire[64];
-    bool sending;
-    bool direction_tx;
     bool critical_enabled;
 } application_t;
 
@@ -30,83 +28,6 @@ typedef struct {
     char bytes[128];
     size_t length;
 } memory_log_t;
-
-/** \brief Read the explicit monotonic provider domain. */
-static uint64_t now_us(void* context) {
-    (void)context;
-    return nx_time_now_us();
-}
-
-/** \brief Never release modeled DE while UART still borrows server TX bytes. */
-static bool direction(void* context, bool transmit) {
-    application_t* app = context;
-    if (!transmit && app->sending) {
-        return false;
-    }
-    app->direction_tx = transmit;
-    return true;
-}
-
-/** \brief Submit exactly one caller-owned descriptor with the protocol
- * deadline. */
-static bool write_bytes(void* context, const uint8_t* bytes, size_t length,
-                        uint64_t deadline) {
-    application_t* app = context;
-    if (!app->direction_tx || app->sending ||
-        nx_uart_tx_prepare(&app->transmit, bytes, length, deadline) !=
-            NX_SUCCESS) {
-        return false;
-    }
-    nx_result_t result = nx_uart_port_submit(
-        nx_factory_uart_ref(NX_UART_REF_CONSOLE), &app->transmit);
-    app->sending = result == NX_SUCCESS;
-    return app->sending;
-}
-
-/** \brief Own service progress and wait only for the authoritative level state.
- */
-static bool settle(application_t* app, nx_time_us_t wait_deadline) {
-    while (nx_request_state(&app->transmit.base) != NX_REQUEST_SETTLED) {
-        nx_uart_port_service(nx_factory_uart_ref(NX_UART_REF_CONSOLE));
-        if (nx_request_state(&app->transmit.base) == NX_REQUEST_SETTLED) {
-            break;
-        }
-        if (nx_deadline_expired(wait_deadline, nx_time_now_us()) ||
-            nx_native_clock_advance(1U) != NX_SUCCESS) {
-            return false;
-        }
-    }
-    app->sending = false;
-    return true;
-}
-
-/** \brief True TC settlement releases borrowed bytes before receive direction.
- */
-static bool drain(void* context, uint64_t deadline) {
-    application_t* app = context;
-    if (!app->sending || !settle(app, deadline)) {
-        return false;
-    }
-    nx_result_t result;
-    size_t length;
-    return nx_request_result(&app->transmit.base, &result, &length) ==
-               NX_SUCCESS &&
-           result == NX_SUCCESS;
-}
-
-/** \brief A failed drain retains stable storage until cancellation really
- * settles. */
-static bool abort_and_settle(void* context, uint64_t deadline) {
-    application_t* app = context;
-    if (!app->sending) {
-        return true;
-    }
-    if (nx_uart_port_cancel(nx_factory_uart_ref(NX_UART_REF_CONSOLE),
-                            &app->transmit) != NX_SUCCESS) {
-        return false;
-    }
-    return settle(app, deadline);
-}
 
 /** \brief Read the application's coherent serialized register bank snapshot. */
 static nx_modbus_register_result_t read_registers(void* context, uint16_t start,
@@ -188,8 +109,8 @@ static bool exchange(application_t* app, nx_modbus_rtu_t* server,
         }
     }
     if (nx_native_clock_advance(server->t3_5_us) != NX_SUCCESS ||
-        !nx_modbus_rtu_poll(server, nx_time_now_us()) || app->sending ||
-        app->direction_tx) {
+        !nx_modbus_rtu_poll(server, nx_time_now_us()) ||
+        app->transport.sending || app->transport.direction_tx) {
         return false;
     }
     return true;
@@ -227,8 +148,10 @@ int main(void) {
         startup.remaining_effects != 0U) {
         return 1;
     }
-    application_t app = {0};
-    nx_request_initialize(&app.transmit.base);
+    static application_t app = {0};
+    app.transport.uart = nx_factory_uart_ref(NX_UART_REF_CONSOLE);
+    app.transport.manual_clock = true;
+    nx_request_initialize(&app.transport.transmit.base);
     nx_native_uart_config_t uart = {NX_UART_RX_EVENTS, app.receive,      32U,
                                     app.wire,          sizeof(app.wire), true};
     if (nx_native_clock_configure(true, 0U) != NX_SUCCESS ||
@@ -243,9 +166,8 @@ int main(void) {
         .tx_timeout_us = 100000U,
         .abort_timeout_us = 1000U,
         .registers = {&app, read_registers, authorize, write_registers},
-        .port = {&app, now_us, direction, write_bytes, drain,
-                 abort_and_settle}};
-    nx_modbus_rtu_t server;
+        .port = example_modbus_uart_port(&app.transport)};
+    static nx_modbus_rtu_t server = {0};
     if (!nx_modbus_rtu_init(&server, &config) ||
         nx_native_clock_advance(server.t3_5_us) != NX_SUCCESS ||
         !nx_modbus_rtu_poll(&server, nx_time_now_us()) ||

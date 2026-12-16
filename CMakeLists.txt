@@ -43,7 +43,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # entry point, task, domain mapping and recovery decision.
 find_package(
     Nexus
-    0.3.0
+    1.0.0
     EXACT
     CONFIG
     REQUIRED
@@ -78,7 +78,7 @@ if(soc_family STREQUAL "native")
     nexus_add_firmware(journal SOURCES apps/journal/main.c
         LIBRARIES Nexus::Storage Nexus::FileFlash
     )
-    nexus_add_firmware(modbus_registers SOURCES apps/modbus_registers/main.c
+    nexus_add_firmware(modbus_registers SOURCES apps/modbus_registers/main.c apps/modbus_registers/modbus_uart.c
         LIBRARIES Nexus::ModbusRTU Nexus::Log
     )
     nexus_add_firmware(shared_spi_runtime SOURCES

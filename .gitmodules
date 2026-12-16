@@ -5,3 +5,7 @@
 [submodule "external/googletest"]
 	path = external/googletest
 	url = https://github.com/X-Gen-Lab/googletest.git
+
+[submodule "external/cmsis-nn"]
+	path = external/cmsis-nn
+	url = https://github.com/X-Gen-Lab/CMSIS-NN.git

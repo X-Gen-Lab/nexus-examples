@@ -53,7 +53,7 @@ foreach(target IN ITEMS reference_bootstrap_main reference_bootstrap_test)
         PRIVATE
             "${reference_bootstrap_config}"
             "${NEXUS_SOURCE}/os/freertos/include"
-            "${NEXUS_SOURCE}/tests/contracts/os_freertos_runtime"
+            "${NEXUS_SOURCE}/tests/integration/kernels/os_freertos_runtime"
             "${NEXUS_SOURCE}/ext/freertos/include"
             "${NEXUS_SOURCE}/ext/freertos/portable/ThirdParty/GCC/Posix"
             "${PROJECT_SOURCE_DIR}/apps/platform_reference"

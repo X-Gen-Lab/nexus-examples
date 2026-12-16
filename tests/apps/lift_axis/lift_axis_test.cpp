@@ -25,7 +25,7 @@ class Lift : public testing::Test {
         parameters.revision = 1;
         parameters.velocity_kp = 2;
         parameters.velocity_ki = 1;
-        parameters.tracking_rate_per_s = 1;
+        parameters.tracking_rate_per_s = 0;
         parameters.integral_limit_a = 5;
         parameters.position_kp = 2;
         parameters.current_limit_a = 5;

@@ -14,7 +14,7 @@ target_include_directories(
 )
 target_link_libraries(
     example_differential_drive
-    PUBLIC Nexus::AxisControl Nexus::Algorithms
+    PUBLIC Nexus::AxisControl Nexus::AlgorithmsPID
     PRIVATE nexus_owned_warnings nexus_build_options
 )
 nexus_apply_target_policy(example_differential_drive)

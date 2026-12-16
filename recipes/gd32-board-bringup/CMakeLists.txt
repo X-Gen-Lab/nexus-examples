@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.31)
 project(gd32_board_bringup LANGUAGES C ASM)
-find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
+find_package(Nexus 1.0.0 EXACT CONFIG REQUIRED)
 
 set(GD32_BACKEND
     "baremetal"

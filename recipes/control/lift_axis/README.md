@@ -1,13 +1,13 @@
 # 升降轴：承重交接与有限回零
 
-本例执行真实 C11 `AxisControl` 和应用状态机，另用独立的重力／电流滞后／机械闸模型
+本例执行SDK 的 C11 轴控制器 和应用状态机，另用独立的重力／电流滞后／机械闸模型
 产生反馈。默认只运行 Native 软件实验，不访问功率板、制动闸或 MCU 引脚。
 软件参考值不代表任何电机、减速机构或制动器的额定值，也没有完成物理安全认证。
 
 ```mermaid
 flowchart LR
     Caller[显式参数与有限命令] --> Lift[升降应用状态机]
-    Lift --> Axis[真实 AxisControl]
+    Lift --> Axis[AxisControl]
     Axis --> Current[受限电流参考]
     Current --> Plant[独立重力与电流滞后模型]
     Lift --> Brake[请求闭闸或释放]
@@ -21,8 +21,9 @@ flowchart LR
 ## 责任与使用顺序
 
 `lift_axis.c/.h` 负责应用交接，不包含硬件 owner、隐藏线程、动态内存或固定等待。
-初始化绑定显式采用 `NX_AXIS_HOLD_ZERO_VELOCITY` 的 DISABLED Axis。所有 API 由一个
-执行者串行调用；输出是请求，实际 provider 的准入、停机和最终借用排空由调用者完成。
+[main.c](main.c) 以 `NX_AXIS_HOLD_ZERO_VELOCITY` 初始化 Axis。
+`example_lift_initialize` 绑定仍处于 DISABLED 的实例。全部调用由同一个执行者
+串行推进。应用输出请求，调用者负责实际设备准入、停机和借用排空。
 
 启动顺序是 **已确认机械保持 → 建立电机承重 → 独立承重确认 → 请求释放 → 实际释放
 确认 → 允许运动**。电流指令不等于实际承重，闸线圈电平不等于机械保持。反馈调用者
@@ -62,7 +63,7 @@ SECURED，必须重新显式 start。真实设备还需要独立硬件安全链�
 每相位都有最大距离、最大时间，另有整个回零预算和上下限位。超时不续搜索命令，
 停止／交接失败不发布有效参考。起始开关已触发则从退回开始。记录的是
 `home_coordinate_rad - observed_position_rad`；不改编码器计数，不建立电角零点。
-电角对齐属于 MotorControl/实际电机调试，不能从机械原点推导。传动比与直线高度换算
+电角对齐属于 电机控制与实际调试，不能从机械原点推导。传动比与直线高度换算
 由产品应用提供，当前接口统一使用同一机械轴侧的 rad 和 rad/s。
 
 ## 软件模型与验证
@@ -80,13 +81,15 @@ SECURED，必须重新显式 start。真实设备还需要独立硬件安全链�
 机械保持确认。GoogleTest 执行真实应用和 Axis C：支持交接、确认缺失、停机保持、
 反馈／失电、有限回零、手动恢复、边界别名与时序、独立机械模型完整链路。
 
-使用包含本批 AxisControl 的已验证 Source SDK 构建；Gitlink 与锁文件需匹配：
+先[导出锁定的 SDK](../README.md#从锁定源码导出-sdk)。[firmware.cmake](firmware.cmake)
+将 `Nexus::AxisControl` 和 `Nexus::CoreTime` 链接到应用，机械模型独立编译。
 
 ```sh
-cmake -S recipes/control/lift_axis -B build/lift-axis \
-  -G Ninja -DNexus_DIR=/path/to/sdk/lib/cmake/Nexus
-cmake --build build/lift-axis --parallel 2
-ctest --test-dir build/lift-axis --output-on-failure --no-tests=error
+cmake -S recipes/control/lift_axis -B "$work/lift-axis" \
+  -G Ninja -DNexus_DIR="$prefix/lib/cmake/Nexus" \
+  -DNEXUS_EXPECTED_SOURCE_REVISION="$revision"
+cmake --build "$work/lift-axis" --parallel 2
+ctest --test-dir "$work/lift-axis" --output-on-failure --no-tests=error
 ```
 
 根 Native 的 GoogleTest 入口为 `lift_axis_google`。开发中的 focused 编译只验证其

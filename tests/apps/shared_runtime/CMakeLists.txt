@@ -53,7 +53,12 @@ target_compile_features(finite_spi_test PRIVATE cxx_std_17)
 set_target_properties(finite_spi_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     finite_spi_test
-    PRIVATE Nexus::IO GTest::gmock_main nexus_owned_warnings nexus_build_options
+    PRIVATE
+        Nexus::IOSPIAsync
+        Nexus::CoreTime
+        GTest::gmock_main
+        nexus_owned_warnings
+        nexus_build_options
 )
 add_test(
     NAME finite_spi_google

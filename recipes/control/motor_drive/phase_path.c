@@ -17,21 +17,21 @@ example_motor_path_validate(const example_motor_drive_config_t* config,
     if (config->phase_samples < 2 || config->phase_samples > 3) {
         return NX_ERROR_INVALID;
     }
-    return stage->current_count >= 2 && stage->current_count <= 3
-               ? NX_SUCCESS
-               : NX_ERROR_STATE;
+    const uint8_t count = config->topology == NX_MODULATION_TWO_SHUNT ? 2U : 3U;
+    return !stage->dc_link && stage->current_count == count ? NX_SUCCESS
+                                                            : NX_ERROR_STATE;
 }
 
 nx_result_t
 example_motor_path_sample(const example_motor_drive_context_t* context,
                           const nx_power_stage_sample_t* raw,
                           nx_phase_current_t* current) {
-    if (raw->dc != NULL || raw->current_count < 2 || raw->current_count > 3) {
+    if (raw->dc != NULL || raw->current_count < 2 || raw->current_count > 3 ||
+        raw->scan_span_us != context->scan_span_us) {
         return NX_ERROR_STATE;
     }
     const uint64_t scan_ticks =
-        ((uint64_t)raw->scan_span_us * context->stage.tick_hz + 999999) /
-        1000000;
+        ((uint64_t)raw->scan_span_us * context->tick_hz + 999999) / 1000000;
     if (scan_ticks > UINT32_MAX) {
         return NX_ERROR_EXHAUSTED;
     }
@@ -59,23 +59,24 @@ example_motor_path_sample(const example_motor_drive_context_t* context,
 nx_result_t
 example_motor_path_initial(example_motor_drive_context_t* context,
                            const nx_modulation_config_t* constraints,
+                           nx_modulation_output_t* work,
                            nx_power_stage_plan_t* plan) {
-    (void)constraints;
-    const nx_power_stage_state_t* stage = &context->stage;
+    (void)work;
+    const bool center = constraints->alignment == NX_MODULATION_CENTER_ALIGNED;
     uint32_t middle =
-        stage->minimum_duty_ticks +
-        (stage->maximum_duty_ticks - stage->minimum_duty_ticks) / 2;
-    if (stage->center_aligned) {
+        constraints->minimum_duty_ticks +
+        (constraints->maximum_duty_ticks - constraints->minimum_duty_ticks) / 2;
+    if (center) {
         middle &= ~UINT32_C(1);
     }
     nx_power_stage_plan_t result = {0};
     for (size_t i = 0; i < 3; ++i) {
         result.duty_ticks[i] = middle;
         result.start_ticks[i] =
-            stage->center_aligned ? stage->period_ticks - middle / 2 : 0;
+            center ? constraints->period_ticks - middle / 2 : 0;
     }
-    result.trigger_ticks = stage->trigger_ticks;
-    result.current_phase_mask = stage->current_phase_mask;
+    result.trigger_ticks = context->expected_trigger;
+    result.current_phase_mask = constraints->sensor_mask;
     *plan = result;
     return NX_SUCCESS;
 }
@@ -91,13 +92,12 @@ nx_result_t example_motor_path_plan(example_motor_drive_context_t* context,
     if (result != NX_SUCCESS) {
         return result;
     }
-    nx_power_stage_plan_t mapped = {0};
+    *plan = (nx_power_stage_plan_t){0};
     for (size_t i = 0; i < 3; ++i) {
-        mapped.duty_ticks[i] = modulation->duty_ticks[i];
-        mapped.start_ticks[i] = modulation->start_ticks[i];
+        plan->duty_ticks[i] = modulation->duty_ticks[i];
+        plan->start_ticks[i] = modulation->start_ticks[i];
     }
-    mapped.trigger_ticks = modulation->samples[0].tick;
-    mapped.current_phase_mask = modulation->samples[0].phase_mask;
-    *plan = mapped;
+    plan->trigger_ticks = modulation->samples[0].tick;
+    plan->current_phase_mask = modulation->samples[0].phase_mask;
     return NX_SUCCESS;
 }

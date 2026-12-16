@@ -3,13 +3,17 @@ include("${CMAKE_CURRENT_LIST_DIR}/control_loop.cmake")
 add_executable(
     industrial_control_test
     "${CMAKE_CURRENT_LIST_DIR}/industrial_control_test.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/modbus_uart_test.cpp"
+    "${PROJECT_SOURCE_DIR}/apps/modbus_registers/modbus_uart.c"
     "${PROJECT_SOURCE_DIR}/apps/industrial_control/industrial_spi.c"
     "${PROJECT_SOURCE_DIR}/apps/industrial_control/industrial_application.c"
     "${PROJECT_SOURCE_DIR}/apps/industrial_control/native/model.c"
 )
 target_include_directories(
     industrial_control_test
-    PRIVATE "${PROJECT_SOURCE_DIR}/apps/industrial_control"
+    PRIVATE
+        "${PROJECT_SOURCE_DIR}/apps/industrial_control"
+        "${PROJECT_SOURCE_DIR}/apps/modbus_registers"
 )
 target_compile_features(industrial_control_test PRIVATE cxx_std_17)
 set_target_properties(industrial_control_test PROPERTIES CXX_EXTENSIONS OFF)

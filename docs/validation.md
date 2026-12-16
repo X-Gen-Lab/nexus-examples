@@ -16,8 +16,8 @@ qualify changed application code. This page defines admission, not a future pass
 | 格式与注释 / Style | SDK 锁定工具、现有格式和 Doxygen 合同 / Locked tools and existing policy |
 | Native 合同 / Native contracts | 全部维护 CTest、真实应用 C、Google 完整发现与执行 / Complete unfiltered execution |
 | 工具回归 / Tooling | 实际配置、拒绝、撤回及 fresh-report 行为 / Real success and failure paths |
-| ARM 镜像 / ARM images | 四板两后端的两个主 ELF，逐个检查配置、向量和资源 / Independent ELF checks |
-| 独立工程 / Standalone projects | 已维护共享 SPI 与四 MCU starter / Existing standalone consumers |
+| ARM 镜像 / ARM images | 五板两后端的两个主 ELF，逐个检查配置、向量和资源 / Independent ELF checks |
+| 独立工程 / Standalone projects | 共享 SPI、有限 DMA、USB、ADC、音频、电机与四个 MCU starter / Existing standalone consumers |
 | Installed SDK | 精确正式包、同源应用消费、fresh JUnit、消费后完整校验 / Same-source consumption and integrity |
 
 普通 commit hook 执行完整 Native/Google 和工具门禁，拒绝不同的未暂存行为、
@@ -61,7 +61,7 @@ checks establish neither product release nor safety certification.
 
 ## 实板准备 / Physical preparation
 
-四块 F407 Board 尚未接入。HIL 工具只生成 `prepared_unbound` 计划；物理状态为
+四块 F407 Board 和 NUCLEO-F103RB 的物理资格尚未验证。HIL 工具只生成 `prepared_unbound` 计划；物理状态为
 **`not_executed`**。接入后真实观测 PCB revision、完整料号/UID、探针、稳定串口
 路径、晶振、供电、接线、模块与安全初始电平，再绑定同一 ELF、resolved 和工具。
 

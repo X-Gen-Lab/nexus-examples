@@ -11,7 +11,7 @@ get_filename_component(
     "${CMAKE_CURRENT_LIST_DIR}/../../.."
     ABSOLUTE
 )
-find_package(Nexus CONFIG REQUIRED)
+find_package(Nexus 1.0.0 EXACT CONFIG REQUIRED)
 nexus_add_platform(ASSEMBLY "${NEXUS_ASSEMBLY_FILE}")
 nexus_add_firmware(nexus_firmware SOURCES
     "${examples_root}/apps/platform_reference/main.c"

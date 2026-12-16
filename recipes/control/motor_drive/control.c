@@ -33,7 +33,7 @@ example_motor_drive_config_t example_motor_drive_reference(void) {
                   .minimum_bus_voltage_v = 10,
                   .maximum_bus_voltage_v = 30,
                   .maximum_modulation = 0.9F,
-                  .minimum_duty = 0.05F,
+                  .minimum_duty = 0,
                   .anti_windup_per_s = 100},
         .axis = {.clock_domain = 1,
                  .maximum_step_us = 3000,
@@ -42,7 +42,7 @@ example_motor_drive_config_t example_motor_drive_reference(void) {
         .axis_parameters = {.revision = 1,
                             .velocity_kp = 0.2F,
                             .velocity_ki = 2,
-                            .tracking_rate_per_s = 20,
+                            .tracking_rate_per_s = 0,
                             .integral_limit_a = 3,
                             .position_kp = 8,
                             .current_limit_a = 3,
@@ -77,15 +77,21 @@ example_motor_drive_config_t example_motor_drive_reference(void) {
 static nx_result_t failed(example_motor_drive_context_t* context,
                           nx_result_t reason) {
     if (context->fast.initialized) {
+        /* IRQ owns Motor. The provider suppresses a rejected callback
+         * before Task resumes. Only Task writes the reference inhibit. */
         (void)nx_motor_latch_fault(&context->fast.motor, reason);
     }
     return reason;
 }
 
-static nx_modulation_config_t
-modulation_for(const nx_power_stage_state_t* stage,
-               const example_motor_drive_config_t* config) {
-    const nx_modulation_config_t selected = {
+/* This F407 reference consumes the provider's effective commit boundary
+ * (including shared-domain reservations). Its declared rearm budget also
+ * covers final shadow release. No board-specific tick constant is inferred. */
+static nx_result_t modulation_for(example_motor_drive_context_t* context,
+                                  const nx_power_stage_state_t* stage) {
+    const example_motor_drive_config_t* config = context->config;
+    nx_modulation_config_t* selected = &context->modulation;
+    *selected = (nx_modulation_config_t){
         .topology = config->topology,
         .alignment = stage->center_aligned ? NX_MODULATION_CENTER_ALIGNED
                                            : NX_MODULATION_EDGE_ALIGNED,
@@ -104,75 +110,163 @@ modulation_for(const nx_power_stage_state_t* stage,
         .capture_end_ticks = stage->capture_end_ticks,
         .sensor_mask = stage->current_phase_mask,
         .samples_per_trigger = config->phase_samples};
-    return selected;
+    if (stage->center_aligned) {
+        selected->minimum_duty_ticks += stage->minimum_duty_ticks & 1U;
+        selected->maximum_duty_ticks &= ~UINT32_C(1);
+    }
+    if (nx_modulation_check(selected) != NX_SUCCESS ||
+        stage->rearm_ticks >= stage->commit_before_ticks) {
+        return NX_ERROR_INVALID;
+    }
+    selected->commit_before_ticks -= stage->rearm_ticks;
+    if (stage->dc_link) {
+        if (stage->center_aligned || stage->rearm_ticks == 0U) {
+            return NX_ERROR_UNSUPPORTED;
+        }
+        /* The integer planner admits equality. Reserve one tick on both
+         * sides of each active vector and between conversions. The extra
+         * conversion tick is for spacing only, not a second ADC scan. */
+        ++selected->deadtime_ticks;
+        ++selected->aperture_ticks;
+        ++selected->conversion_ticks;
+        ++selected->commit_before_ticks;
+        const uint32_t first = stage->irq_ticks + stage->rearm_ticks + 1U;
+        if (first > selected->capture_begin_ticks) {
+            selected->capture_begin_ticks = first;
+        }
+    } else {
+        const uint32_t width = selected->maximum_duty_ticks;
+        const uint32_t edge = stage->center_aligned ? width / 2U : width;
+        const uint32_t first =
+            edge + stage->deadtime_ticks + stage->settling_ticks + 1U;
+        if (first > selected->capture_begin_ticks) {
+            selected->capture_begin_ticks = first;
+        }
+        const uint32_t end = stage->capture_end_ticks != 0U
+                                 ? stage->capture_end_ticks
+                                 : stage->period_ticks;
+        const uint64_t scan_end =
+            (uint64_t)stage->trigger_ticks + stage->conversion_ticks;
+        if (stage->trigger_ticks < selected->capture_begin_ticks ||
+            scan_end >= end ||
+            scan_end + stage->irq_ticks + stage->compute_ticks >=
+                selected->commit_before_ticks) {
+            return NX_ERROR_UNSUPPORTED;
+        }
+        /* The provider's aperture ends before the rising edge. The
+         * modulator's slot includes extraction and rearming as well. */
+        const uint32_t tail = stage->irq_ticks + stage->rearm_ticks;
+        const uint32_t slot_end = end + tail - 1U;
+        selected->capture_end_ticks =
+            slot_end < stage->period_ticks ? slot_end : stage->period_ticks;
+    }
+    context->tick_hz = stage->tick_hz;
+    context->scan_span_us = stage->scan_span_us;
+    context->expected_trigger = stage->trigger_ticks;
+    context->bus_available = stage->bus_available;
+    context->encoder_available = stage->encoder_available;
+    return nx_modulation_check(selected);
+}
+
+static void expect_capture(example_motor_drive_context_t* context,
+                           const nx_power_stage_plan_t* plan) {
+    context->expected_sequence = plan->sequence;
+    context->expected_trigger = plan->trigger_ticks;
+    context->expected_mask = plan->current_phase_mask;
 }
 
 static nx_result_t calculate(void* argument, const nx_power_stage_sample_t* raw,
                              nx_power_stage_plan_t* plan) {
     example_motor_drive_context_t* context = argument;
     const example_motor_drive_config_t* config = context->config;
-    if (raw->clock_epoch != context->stage.clock_epoch ||
+    /* Warmup can bypass nx_drive_step. Observe Task withdrawal before
+     * validating any capture or consuming an external observation. */
+    const nx_result_t inhibited = (nx_result_t)nx_atomic_u32_load_acquire(
+        &context->fast.references->inhibited);
+    if (inhibited != NX_SUCCESS) {
+        return failed(context, inhibited);
+    }
+    const bool anchored = context->expected_sequence != 0U;
+    const uint32_t period = config->motor.nominal_period_us;
+    if (raw->clock_epoch != context->fast.motor.config.clock_epoch ||
+        raw->sequence != context->expected_sequence ||
+        raw->trigger_ticks != context->expected_trigger ||
+        raw->current_phase_mask != context->expected_mask ||
+        raw->planned_apply_at < period ||
+        raw->sample_at < context->cycle_start ||
+        (anchored && raw->planned_apply_at - period != context->cycle_start) ||
+        raw->sample_at !=
+            raw->planned_apply_at - period +
+                (uint64_t)raw->trigger_ticks * 1000000U / context->tick_hz ||
         raw->scan_span_us > config->maximum_scan_span_us ||
+        (raw->bus_valid && !context->bus_available) ||
+        (raw->encoder_valid && !context->encoder_available) ||
         (!raw->bus_valid && config->bus == NULL) ||
         (!raw->encoder_valid && config->rotor == NULL) ||
         raw->plan_sequence != raw->sequence || raw->sequence == UINT64_MAX ||
         raw->sample_at > raw->observed_at || raw->angle_at > raw->observed_at ||
-        raw->observed_at > raw->planned_apply_at) {
+        raw->observed_at >= raw->planned_apply_at) {
         return failed(context, NX_ERROR_STATE);
     }
-    if (raw->planned_apply_at >= context->run_until) {
+    if (raw->planned_apply_at >= context->run_until ||
+        (!anchored && raw->planned_apply_at >= context->startup_until)) {
         return failed(context, NX_ERROR_TIMEOUT);
     }
-    float bus_voltage = raw->bus_raw * config->bus_v_per_code;
-    if (!raw->bus_valid) {
-        example_bus_sample_t measured;
+    float bus_voltage;
+    if (config->bus != NULL) {
         const nx_result_t result = example_bus_take(
             config->bus, raw->observed_at, config->motor.clock_domain,
-            raw->clock_epoch, config->bus_source_id, &measured);
+            raw->clock_epoch, config->bus_source_id,
+            &context->scratch.work.measured);
         if (result != NX_SUCCESS) {
             return failed(context, result);
         }
-        if (measured.valid_until <= raw->planned_apply_at) {
+        if (context->scratch.work.measured.valid_until <=
+            raw->planned_apply_at) {
             return failed(context, NX_ERROR_TIMEOUT);
         }
-        bus_voltage = measured.voltage_v;
+        bus_voltage = context->scratch.work.measured.voltage_v;
+    } else {
+        bus_voltage = raw->bus_raw * config->bus_v_per_code;
     }
     if (!isfinite(bus_voltage) ||
         bus_voltage < config->motor.minimum_bus_voltage_v ||
         bus_voltage > config->motor.maximum_bus_voltage_v) {
         return failed(context, NX_ERROR_IO);
     }
-    nx_phase_current_t current;
-    nx_result_t status = example_motor_path_sample(context, raw, &current);
+
+    nx_result_t status =
+        example_motor_path_sample(context, raw, &context->scratch.work.current);
     if (status != NX_SUCCESS) {
         return failed(context, status);
     }
-    nx_motor_sample_t sample = {.bus_voltage_v = bus_voltage,
-                                .sample_time_us = raw->sample_at,
-                                .angle_time_us = raw->angle_at,
-                                .observed_at_us = raw->observed_at,
-                                .apply_time_us = raw->planned_apply_at,
-                                .sequence = raw->sequence,
-                                .clock_domain = config->motor.clock_domain,
-                                .clock_epoch = raw->clock_epoch,
-                                .valid = true};
+    nx_motor_sample_t* sample = &context->scratch.sample;
+    sample->bus_voltage_v = bus_voltage;
+    sample->sample_time_us = raw->sample_at;
+    sample->angle_time_us = raw->angle_at;
+    sample->observed_at_us = raw->observed_at;
+    sample->apply_time_us = raw->planned_apply_at;
+    sample->sequence = raw->sequence;
+    sample->clock_domain = config->motor.clock_domain;
+    sample->clock_epoch = raw->clock_epoch;
+    sample->valid = true;
     for (size_t i = 0; i < 3; ++i) {
-        sample.phase_current_a[i] = current.phase_a[i];
+        sample->phase_current_a[i] = context->scratch.work.current.phase_a[i];
     }
-    const bool anchored = context->reference_seen;
     float position;
     if (config->rotor != NULL) {
-        example_rotor_sample_t rotor;
-        status = example_rotor_take(config->rotor, raw->observed_at,
-                                    config->motor.clock_domain,
-                                    raw->clock_epoch, &rotor);
+        status = example_rotor_take(
+            config->rotor, raw->observed_at, config->motor.clock_domain,
+            raw->clock_epoch, &context->scratch.work.rotor);
         if (status != NX_SUCCESS) {
             return failed(context, status);
         }
-        sample.mechanical_angle_rad = rotor.mechanical_angle_rad;
-        sample.mechanical_velocity_rad_s = rotor.mechanical_velocity_rad_s;
-        sample.angle_time_us = rotor.angle_at;
-        position = rotor.mechanical_position_rad;
+        sample->mechanical_angle_rad =
+            context->scratch.work.rotor.mechanical_angle_rad;
+        sample->mechanical_velocity_rad_s =
+            context->scratch.work.rotor.mechanical_velocity_rad_s;
+        sample->angle_time_us = context->scratch.work.rotor.angle_at;
+        position = context->scratch.work.rotor.mechanical_position_rad;
     } else {
         const float scale =
             (config->encoder_reversed ? -EXAMPLE_TWO_PI : EXAMPLE_TWO_PI) /
@@ -182,62 +276,61 @@ static nx_result_t calculate(void* argument, const nx_power_stage_sample_t* raw,
                              config->motor.maximum_gap_us)) {
             return failed(context, NX_ERROR_STATE);
         }
-        nx_encoder_estimate_t rotor;
+
         const float dt =
             anchored
                 ? (float)(raw->angle_at - context->last_angle_at) * 0.000001F
                 : (float)config->motor.nominal_period_us * 0.000001F;
-        status = nx_encoder_tracker_step(&context->encoder, raw->encoder_count,
-                                         scale, dt, &rotor);
-        if (status != NX_SUCCESS || (anchored && !rotor.velocity_valid)) {
+        status =
+            nx_encoder_tracker_step(&context->encoder, raw->encoder_count,
+                                    scale, dt, &context->scratch.work.encoder);
+        if (status != NX_SUCCESS ||
+            (anchored && !context->scratch.work.encoder.velocity_valid)) {
             return failed(context,
                           status == NX_SUCCESS ? NX_ERROR_STATE : status);
         }
-        const int64_t within =
-            rotor.position_counts % (int64_t)config->encoder_counts_per_turn;
-        sample.mechanical_angle_rad =
+        const int64_t within = context->scratch.work.encoder.position_counts %
+                               (int64_t)config->encoder_counts_per_turn;
+        sample->mechanical_angle_rad =
             config->initial_mechanical_angle_rad + (float)within * scale;
-        sample.mechanical_velocity_rad_s = rotor.velocity;
-        position = (float)rotor.position_counts * scale;
+        sample->mechanical_velocity_rad_s =
+            context->scratch.work.encoder.velocity;
+        position = (float)context->scratch.work.encoder.position_counts * scale;
     }
     /* Feedback uses the same explicit bounded constant-velocity alignment as
      * commutation. The source observation retains its own time provenance. */
     const float alignment_s =
-        sample.sample_time_us >= sample.angle_time_us
-            ? (float)(sample.sample_time_us - sample.angle_time_us) * 0.000001F
-            : -(float)(sample.angle_time_us - sample.sample_time_us) *
+        sample->sample_time_us >= sample->angle_time_us
+            ? (float)(sample->sample_time_us - sample->angle_time_us) *
+                  0.000001F
+            : -(float)(sample->angle_time_us - sample->sample_time_us) *
                   0.000001F;
-    position += sample.mechanical_velocity_rad_s * alignment_s;
-    nx_drive_output_t output = {0};
-    nx_power_stage_plan_t next = {0};
-    const nx_modulation_config_t constraints =
-        modulation_for(&context->stage, config);
+    position += sample->mechanical_velocity_rad_s * alignment_s;
+    nx_drive_output_t* output = &context->scratch.output;
+    nx_power_stage_plan_t* next = &context->scratch.next;
     if (!anchored) {
-        status = example_motor_path_initial(context, &constraints, &next);
+        status =
+            example_motor_path_initial(context, &context->modulation,
+                                       &context->scratch.work.modulated, next);
         if (status != NX_SUCCESS) {
             return failed(context, status);
         }
-    }
-    if (anchored) {
-        status = nx_drive_step(&context->fast, &sample, &output);
+    } else {
+        status = nx_drive_step(&context->fast, sample, output);
         if (status != NX_SUCCESS) {
             return failed(context, status);
         }
-        if (output.reference_generation == 1 &&
-            raw->observed_at >= context->startup_until) {
-            return failed(context, NX_ERROR_TIMEOUT);
-        }
-        nx_modulation_output_t modulated;
+
         status = example_motor_path_plan(
-            context, &constraints, output.stationary_voltage,
-            sample.bus_voltage_v, &modulated, &next);
+            context, &context->modulation, output->stationary_voltage,
+            sample->bus_voltage_v, &context->scratch.work.modulated, next);
         if (status != NX_SUCCESS) {
             return failed(context, status);
         }
         nx_motor_dq_t final;
         status =
-            nx_motor_park(modulated.voltage,
-                          output.voltage.output_electrical_angle_rad, &final);
+            nx_motor_park(context->scratch.work.modulated.voltage,
+                          output->voltage.output_electrical_angle_rad, &final);
         if (status == NX_SUCCESS) {
             status =
                 nx_drive_track_voltage(&context->fast, raw->sequence, final);
@@ -245,26 +338,27 @@ static nx_result_t calculate(void* argument, const nx_power_stage_sample_t* raw,
         if (status != NX_SUCCESS) {
             return failed(context, status);
         }
-        output.voltage.planned_voltage = final;
-        output.voltage.limited = output.voltage.limited || modulated.limited;
-        context->last_plan = output.voltage;
-    }
-    if (anchored) {
-        nx_drive_feedback_t feedback;
-        status = nx_drive_feedback_sample(&context->feedback_sampler, &sample,
-                                          position, &output, &feedback);
+        output->voltage.planned_voltage = final;
+        output->voltage.limited =
+            output->voltage.limited || context->scratch.work.modulated.limited;
+        context->last_plan = output->voltage;
+
+        status = nx_drive_feedback_sample(&context->feedback_sampler, sample,
+                                          position, output,
+                                          &context->scratch.work.feedback);
         if (status == NX_SUCCESS) {
-            status = nx_drive_feedback_publish(context->feedback, &feedback);
+            status = nx_drive_feedback_publish(context->feedback,
+                                               &context->scratch.work.feedback);
         }
         if (status != NX_SUCCESS && status != NX_ERROR_BUSY) {
             return failed(context, status);
         }
     }
-    context->last_angle_at = sample.angle_time_us;
-    context->last_sequence = raw->sequence;
-    context->reference_seen = true;
-    next.sequence = raw->sequence + 1;
-    *plan = next;
+    context->last_angle_at = sample->angle_time_us;
+    context->cycle_start = raw->planned_apply_at;
+    next->sequence = raw->sequence + 1;
+    expect_capture(context, next);
+    *plan = *next;
     return NX_SUCCESS;
 }
 
@@ -272,16 +366,37 @@ static nx_result_t compute(void* argument, const nx_power_stage_sample_t* raw,
                            nx_power_stage_plan_t* plan) {
     example_motor_drive_context_t* context = argument;
     const nx_result_t status = calculate(argument, raw, plan);
+    context->scratch.next.dc = NULL;
     example_motor_observation_publish(
         context->observations, raw, status == NX_SUCCESS ? plan : NULL, status);
     return status;
+}
+
+/** \brief Reject empty, wrapping or overlapping object ranges. */
+static inline bool storage_disjoint(const void* first, size_t first_size,
+                                    const void* second, size_t second_size) {
+    const uintptr_t a = (uintptr_t)first;
+    const uintptr_t b = (uintptr_t)second;
+    if (first == NULL || second == NULL || first_size == 0 ||
+        second_size == 0 || first_size - 1U > UINTPTR_MAX - a ||
+        second_size - 1U > UINTPTR_MAX - b) {
+        return false;
+    }
+    return a > b ? a - b >= second_size : b - a >= first_size;
 }
 
 nx_result_t
 example_motor_drive_initialize(example_motor_drive_t* drive,
                                const nx_power_stage_t* port,
                                const example_motor_drive_config_t* config) {
-    if (drive == NULL || port == NULL || config == NULL ||
+    if (!storage_disjoint(drive, sizeof(*drive), port, sizeof(*port)) ||
+        !storage_disjoint(drive, sizeof(*drive), config, sizeof(*config)) ||
+        (config->rotor != NULL &&
+         !storage_disjoint(drive, sizeof(*drive), config->rotor,
+                           sizeof(*config->rotor))) ||
+        (config->bus != NULL &&
+         !storage_disjoint(drive, sizeof(*drive), config->bus,
+                           sizeof(*config->bus))) ||
         !isfinite(config->bus_v_per_code) || config->bus_v_per_code <= 0 ||
         config->encoder_counts_per_turn < 2 ||
         !isfinite(config->initial_mechanical_angle_rad) ||
@@ -330,49 +445,53 @@ example_motor_drive_initialize(example_motor_drive_t* drive,
              nx_atomic_u32_load_acquire(&drive->observations.consumed))) {
         return NX_ERROR_STATE;
     }
-    example_motor_drive_t next = {.port = port};
-    nx_current_calibration_t* calibration = &next.context.calibration;
-    calibration->identity = config->calibration_identity;
-    calibration->revision = config->calibration_revision;
-    calibration->maximum_code = 4095;
-    calibration->maximum_skew_ticks = UINT32_MAX;
-    calibration->maximum_current_a = config->motor.phase_current_limit_a;
-    calibration->maximum_sum_a = config->motor.current_sum_tolerance_a;
+    nx_current_calibration_t calibration = {0};
+    calibration.identity = config->calibration_identity;
+    calibration.revision = config->calibration_revision;
+    calibration.maximum_code = 4095;
+    calibration.maximum_skew_ticks = UINT32_MAX;
+    calibration.maximum_current_a = config->motor.phase_current_limit_a;
+    calibration.maximum_sum_a = config->motor.current_sum_tolerance_a;
     for (size_t i = 0; i < 3; ++i) {
-        calibration->zero_code[i] = config->current_zero_code[i];
-        calibration->a_per_code[i] = fabsf(config->current_a_per_code[i]);
-        calibration->direction[i] = config->current_a_per_code[i] == 0  ? 0
-                                    : config->current_a_per_code[i] < 0 ? -1
-                                                                        : 1;
+        calibration.zero_code[i] = config->current_zero_code[i];
+        calibration.a_per_code[i] = fabsf(config->current_a_per_code[i]);
+        calibration.direction[i] = config->current_a_per_code[i] == 0  ? 0
+                                   : config->current_a_per_code[i] < 0 ? -1
+                                                                       : 1;
     }
-    nx_result_t status = nx_current_calibration_check(calibration);
-    nx_motor_config_t profile = config->motor;
-    profile.clock_epoch = 1;
-    nx_motor_t probe = {0};
+    nx_result_t status = nx_current_calibration_check(&calibration);
     if (status == NX_SUCCESS) {
+        nx_motor_config_t profile = config->motor;
+        profile.clock_epoch = 1;
+        nx_motor_t probe = {0};
         status = nx_motor_initialize(&probe, &profile);
     }
-    nx_axis_t axis_probe;
-    nx_axis_config_t axis_profile = config->axis;
-    axis_profile.epoch = 1;
     if (status == NX_SUCCESS) {
+        nx_axis_t axis_probe;
+        nx_axis_config_t axis_profile = config->axis;
+        axis_profile.epoch = 1;
         status = nx_axis_initialize(&axis_probe, &axis_profile,
                                     &config->axis_parameters);
     }
+    nx_encoder_tracker_t encoder;
     if (status != NX_SUCCESS ||
         hypotf(config->id_a, config->iq_a) > config->motor.current_limit_a ||
-        nx_encoder_tracker_init(&next.context.encoder, 65536,
-                                config->maximum_encoder_delta,
+        nx_encoder_tracker_init(&encoder, 65536, config->maximum_encoder_delta,
                                 0) != NX_SUCCESS) {
         return NX_ERROR_INVALID;
     }
-    next.config = *config;
-    nx_request_initialize(&next.session.base);
-    next.initialized = true;
-    *drive = next;
+    /* Every fallible check precedes the first write. Initialize the joined
+     * owner in place so its queues and observations never occupy the MSP. */
+    *drive = (example_motor_drive_t){0};
+    drive->port = port;
+    drive->config = *config;
+    nx_request_initialize(&drive->session.base);
+    drive->context.calibration = calibration;
+    drive->context.encoder = encoder;
     drive->context.config = &drive->config;
     drive->context.observations = &drive->observations;
     drive->context.feedback = &drive->feedback;
+    drive->initialized = true;
     return NX_SUCCESS;
 }
 
@@ -382,8 +501,11 @@ static nx_result_t publish(example_motor_drive_t* drive, nx_time_us_t now,
     if (drive->reference_generation == UINT32_MAX) {
         return NX_ERROR_EXHAUSTED;
     }
-    nx_time_us_t expiry = drive->authorized_until;
-    if (!bootstrap) {
+    nx_time_us_t expiry;
+    if (bootstrap) {
+        /* Before admission only. The IRQ owns context thereafter. */
+        expiry = drive->context.startup_until;
+    } else {
         nx_result_t status = nx_deadline_finite_after(
             now, drive->config.reference_lifetime_us, &expiry);
         if (status != NX_SUCCESS) {
@@ -437,13 +559,13 @@ nx_result_t example_motor_drive_start(example_motor_drive_t* drive,
     if (status == NX_SUCCESS) {
         status = nx_deadline_finite_after(now, config->run_duration_us, &end);
     }
+    nx_power_stage_state_t* facts = &drive->task_scratch;
     if (status == NX_SUCCESS) {
-        status = nx_power_stage_state(drive->port, &drive->context.stage);
+        status = nx_power_stage_state(drive->port, facts);
     }
     if (status != NX_SUCCESS) {
         return status;
     }
-    const nx_power_stage_state_t* facts = &drive->context.stage;
     if (facts->running || facts->quarantined || facts->fault != NX_SUCCESS ||
         facts->clock_epoch == 0 ||
         (!facts->bus_available && config->bus == NULL) ||
@@ -460,10 +582,9 @@ nx_result_t example_motor_drive_start(example_motor_drive_t* drive,
             (uint64_t)facts->tick_hz * config->motor.nominal_period_us) {
         return NX_ERROR_STATE;
     }
-    const nx_modulation_config_t constraints = modulation_for(facts, config);
     status = example_motor_path_validate(config, facts);
     if (status == NX_SUCCESS) {
-        status = nx_modulation_check(&constraints);
+        status = modulation_for(&drive->context, facts);
     }
     if (status != NX_SUCCESS) {
         return status;
@@ -509,13 +630,17 @@ nx_result_t example_motor_drive_start(example_motor_drive_t* drive,
     drive->context.run_until = end;
     drive->authorized_until = end;
     drive->context.startup_until = startup;
+    drive->reference_generation = 0;
     status = publish(drive, now, 0, 0, now, true);
     nx_power_stage_plan_t initial = {0};
     if (status == NX_SUCCESS) {
-        status =
-            example_motor_path_initial(&drive->context, &constraints, &initial);
+        status = example_motor_path_initial(
+            &drive->context, &drive->context.modulation,
+            &drive->context.scratch.work.modulated, &initial);
     }
     if (status == NX_SUCCESS) {
+        drive->context.cycle_start = now;
+        expect_capture(&drive->context, &initial);
         status = nx_power_stage_prepare(&drive->session, &initial, compute,
                                         &drive->context, sizeof(drive->context),
                                         startup);
@@ -530,14 +655,47 @@ nx_result_t example_motor_drive_start(example_motor_drive_t* drive,
     return status;
 }
 
+/* A provider can latch an IRQ fault before its Task joins the loan. */
+static nx_result_t active(example_motor_drive_t* drive, nx_time_us_t now) {
+    if (!drive->borrowed || drive->stopping || drive->primary != NX_SUCCESS ||
+        nx_request_state(&drive->session.base) != NX_REQUEST_ACTIVE) {
+        return NX_ERROR_BUSY;
+    }
+    const nx_result_t inhibited =
+        (nx_result_t)nx_atomic_u32_load_acquire(&drive->references.inhibited);
+    if (inhibited != NX_SUCCESS) {
+        return inhibited;
+    }
+    nx_power_stage_state_t* facts = &drive->task_scratch;
+    const nx_result_t status = nx_power_stage_state(drive->port, facts);
+    if (status == NX_SUCCESS && facts->fault != NX_SUCCESS) {
+        return facts->fault;
+    }
+    if (now >= drive->run_until ||
+        (drive->limits_active && now >= drive->limits.valid_until)) {
+        return NX_ERROR_TIMEOUT;
+    }
+    if (status != NX_SUCCESS) {
+        return status;
+    }
+    if (facts->clock_epoch != drive->references.epoch) {
+        return NX_ERROR_STATE;
+    }
+    return facts->running && !facts->quarantined ? NX_SUCCESS : NX_ERROR_BUSY;
+}
+
 nx_result_t example_motor_drive_accept(example_motor_drive_t* drive,
                                        const nx_axis_command_t* command,
                                        nx_time_us_t now) {
     if (drive == NULL || command == NULL || !drive->initialized) {
         return NX_ERROR_INVALID;
     }
-    if (!drive->borrowed || drive->axis.state == NX_AXIS_DISABLED) {
+    if (drive->axis.state == NX_AXIS_DISABLED) {
         return NX_ERROR_BUSY;
+    }
+    nx_result_t status = active(drive, now);
+    if (status != NX_SUCCESS) {
+        return status;
     }
     return nx_axis_accept(&drive->axis, command, now);
 }
@@ -557,8 +715,9 @@ example_motor_drive_set_limits(example_motor_drive_t* drive,
     if (limits->valid_until <= now) {
         return NX_ERROR_TIMEOUT;
     }
-    if (!drive->borrowed || drive->stopping || drive->primary != NX_SUCCESS) {
-        return NX_ERROR_STATE;
+    nx_result_t status = active(drive, now);
+    if (status != NX_SUCCESS) {
+        return status;
     }
     if (limits->clock_domain != drive->references.clock_domain ||
         limits->epoch != drive->references.epoch) {
@@ -594,8 +753,22 @@ static nx_result_t settled(example_motor_drive_t* drive) {
     }
     (void)transferred;
     drive->borrowed = false;
-    if (drive->primary == NX_SUCCESS) {
-        drive->primary = final;
+    /* Only SETTLED releases Motor. Its independent latch preserves a
+     * callback failure even when Task could not read the provider state.
+     * A callback after Task withdrawal sees the published inhibit first. */
+    const nx_result_t fast = drive->context.fast.motor.fault;
+    if (fast != NX_SUCCESS && fast != NX_ERROR_CANCELLED) {
+        drive->primary = fast;
+    } else if (drive->primary == NX_SUCCESS) {
+        const nx_result_t inhibited = (nx_result_t)nx_atomic_u32_load_acquire(
+            &drive->references.inhibited);
+        if (final != NX_SUCCESS && final != NX_ERROR_CANCELLED) {
+            drive->primary = final;
+        } else if (inhibited != NX_SUCCESS) {
+            drive->primary = inhibited;
+        } else {
+            drive->primary = fast != NX_SUCCESS ? fast : final;
+        }
     }
     return drive->primary;
 }
@@ -614,7 +787,16 @@ nx_result_t example_motor_drive_stop(example_motor_drive_t* drive) {
     const nx_result_t status = nx_power_stage_stop(drive->port);
     if (status != NX_SUCCESS && status != NX_ERROR_BUSY &&
         drive->primary == NX_SUCCESS) {
-        drive->primary = status;
+        /* A failed withdrawal may follow an IRQ rejection. Only the
+         * provider snapshot can expose that earlier cause during quarantine. */
+        nx_power_stage_state_t* facts = &drive->task_scratch;
+        if (nx_power_stage_state(drive->port, facts) == NX_SUCCESS &&
+            facts->fault != NX_SUCCESS && facts->fault != NX_ERROR_CANCELLED) {
+            drive->primary = facts->fault;
+        } else if (nx_atomic_u32_load_acquire(&drive->references.inhibited) ==
+                   NX_SUCCESS) {
+            drive->primary = status;
+        }
     }
     if (nx_request_state(&drive->session.base) == NX_REQUEST_SETTLED) {
         return settled(drive);
@@ -626,21 +808,18 @@ nx_result_t example_motor_drive_stop(example_motor_drive_t* drive) {
 }
 
 static nx_result_t outer_step(example_motor_drive_t* drive, nx_time_us_t now) {
-    if (drive->limits_active && now >= drive->limits.valid_until) {
-        return NX_ERROR_TIMEOUT;
-    }
-    nx_drive_feedback_t record;
-    nx_result_t status = nx_drive_feedback_take(&drive->feedback, &record);
+    nx_result_t status =
+        nx_drive_feedback_take(&drive->feedback, &drive->last_feedback);
     if (status == NX_ERROR_EMPTY) {
         return NX_SUCCESS;
     }
     if (status != NX_SUCCESS) {
         return status;
     }
-    drive->last_feedback = record;
     drive->have_feedback = true;
     if (drive->axis.state == NX_AXIS_DISABLED) {
-        status = nx_axis_enable(&drive->axis, &record.mechanical, now);
+        status =
+            nx_axis_enable(&drive->axis, &drive->last_feedback.mechanical, now);
         if (status != NX_SUCCESS) {
             return status;
         }
@@ -684,8 +863,8 @@ static nx_result_t outer_step(example_motor_drive_t* drive, nx_time_us_t now) {
         limits = drive->limits.current;
     }
     const float dt = (float)(now - drive->axis.last_step) * 0.000001F;
-    status = nx_axis_step(&drive->axis, &record.mechanical, &limits, now, dt,
-                          &drive->axis_output);
+    status = nx_axis_step(&drive->axis, &drive->last_feedback.mechanical,
+                          &limits, now, dt, &drive->axis_output);
     if (status != NX_SUCCESS) {
         return status;
     }
@@ -717,7 +896,10 @@ nx_result_t example_motor_drive_step(example_motor_drive_t* drive,
     }
     nx_result_t status = nx_power_stage_service(drive->port);
     if (status == NX_SUCCESS || status == NX_ERROR_BUSY) {
-        status = outer_step(drive, now);
+        status = active(drive, now);
+        if (status == NX_SUCCESS) {
+            status = outer_step(drive, now);
+        }
     }
     if (nx_request_state(&drive->session.base) == NX_REQUEST_SETTLED) {
         return settled(drive);
@@ -726,10 +908,15 @@ nx_result_t example_motor_drive_step(example_motor_drive_t* drive,
         return example_motor_drive_stop(drive);
     }
     if (status != NX_SUCCESS && status != NX_ERROR_BUSY) {
-        if (drive->primary == NX_SUCCESS) {
+        /* A published inhibit can follow a failed callback or submission.
+         * Leave it in the queue for settled() to reconcile after return of
+         * the loan. Only a new Task failure is latched here. */
+        if (drive->primary == NX_SUCCESS &&
+            nx_atomic_u32_load_acquire(&drive->references.inhibited) ==
+                NX_SUCCESS) {
             drive->primary = status;
+            (void)nx_drive_inhibit(&drive->references, status);
         }
-        (void)nx_drive_inhibit(&drive->references, status);
         return example_motor_drive_stop(drive);
     }
     return NX_ERROR_BUSY;

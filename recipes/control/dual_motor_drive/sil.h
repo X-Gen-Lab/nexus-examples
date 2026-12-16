@@ -10,6 +10,7 @@
 #define EXAMPLE_DUAL_PMSM_SIL_H
 
 #include "control.h"
+#include "nexus/control/axis.h"
 #include "plant.h"
 
 #ifdef __cplusplus

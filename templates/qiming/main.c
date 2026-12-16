@@ -40,7 +40,12 @@ static nx_result_t send_greeting(const nx_uart_port_t* console) {
 
 /** \brief Make one bounded pass; callers own scheduling and recovery. */
 static nx_result_t greeting_step(const nx_uart_port_t* console) {
-    nx_uart_port_service(console);
+    if (nx_request_state(&s_request.base) != NX_REQUEST_SETTLED) {
+        nx_result_t progress = nx_uart_port_service(console);
+        if (progress != NX_SUCCESS) {
+            return progress;
+        }
+    }
     if (nx_request_state(&s_request.base) != NX_REQUEST_SETTLED) {
         return NX_ERROR_BUSY;
     }
@@ -74,8 +79,9 @@ int main(void) {
     }
     while (s_pending) {
         result = greeting_step(console);
-        if (result == NX_ERROR_BUSY &&
-            nx_request_state(&s_request.base) == NX_REQUEST_QUARANTINED) {
+        if (s_pending &&
+            (result != NX_ERROR_BUSY ||
+             nx_request_state(&s_request.base) == NX_REQUEST_QUARANTINED)) {
             /* The product takes over recovery here. Static request, payload
              * and Platform remain retained; no cleanup is claimed.
              */

@@ -1,6 +1,6 @@
 # GD32F470ZGT6 DCI、IPA 与可选 ILI9341
 
-默认装配可使用 锁定的 Nexus 0.3.0 提供的 `snapshot-raw` 和 `polled-fill-copy`。独立板包对应
+默认装配可使用本仓锁定的 Nexus 1.0.0 提供的 `snapshot-raw` 和 `polled-fill-copy`。独立板包对应
 LQFP144 主控和外接 8-bit CMOS 图像源，供电、时钟和同步信号由外部提供。主控运行
 IRC16，应用裸机前台执行，不配置摄像头控制总线。
 
@@ -86,4 +86,4 @@ PA4、PA6，重排数据引脚无法保留 FPC2 原接线。IPA 当前只接纳 
 FPC2 的 TLI 要求 U2 SDRAM `0xC0000000` 窗口内的 800 × 480 RGB565 帧
 （最少 768,000 字节）。现有 RGB32
 时钟装配也只审核梁山派的 SDRAM、FPC2 扫描和背光。组合摄像头与 FPC2 要先解决
-板级信号冲突，再验证时钟配置与 SDRAM 交接。[梁山派板包](https://github.com/X-Gen-Lab/nexus/tree/701932da53e49abdf63d3b1a1f53ea6db24956f7/boards/gd32f470_liangshan)
+板级信号冲突，再验证时钟配置与 SDRAM 交接。[梁山派板包](https://github.com/X-Gen-Lab/nexus/tree/7272b6424a691dee536e834f862576bc164587f7/boards/gd32f470_liangshan)

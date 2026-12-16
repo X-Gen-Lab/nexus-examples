@@ -26,6 +26,8 @@ jobs:
           fetch-depth: '1'
       - name: Checkout pinned SDK
         run: git submodule update --init --depth 1 -- external/nexus
+      - name: Checkout inference kernels
+        run: git submodule update --init --depth 1 -- external/cmsis-nn
       - name: Checkout project host framework
         run: git submodule update --init --depth 2 -- external/googletest
       - name: Setup Python

@@ -18,8 +18,9 @@ class ExplicitPlatformEntryTests(unittest.TestCase):
             (directory / "CMakeLists.txt").write_text(
                 'cmake_minimum_required(VERSION 3.31)\n'
                 'project(motor_layout_contract LANGUAGES C)\n'
-                'foreach(name Core Arch DriveControl CurrentControl ModulationControl '
-                'IOPowerStage Algorithms AS5047P INA226)\n'
+                'foreach(name CoreTypes CoreTime Arch AlgorithmsMotion '
+                'IOPowerStage AS5047P INA226 AxisControl DriveControl CurrentControl '
+                'ModulationPhase ModulationBus)\n'
                 '  add_library(Nexus::${name} INTERFACE IMPORTED)\n'
                 'endforeach()\n'
                 'add_library(nexus_owned_warnings INTERFACE)\n'
@@ -28,6 +29,16 @@ class ExplicitPlatformEntryTests(unittest.TestCase):
                 'endfunction()\n'
                 f'include("{leaf.as_posix()}/firmware.cmake")\n'
                 f'include("{leaf.as_posix()}/single_shunt.cmake")\n'
+                'function(check_motor_leaf target planner)\n'
+                '  get_target_property(deps ${target} LINK_LIBRARIES)\n'
+                '  foreach(name AxisControl DriveControl CurrentControl ${planner})\n'
+                '    if(NOT "Nexus::${name}" IN_LIST deps)\n'
+                '      message(FATAL_ERROR "${target} must consume Nexus::${name}")\n'
+                '    endif()\n'
+                '  endforeach()\n'
+                'endfunction()\n'
+                'check_motor_leaf(example_motor_drive ModulationPhase)\n'
+                'check_motor_leaf(example_motor_drive_single ModulationBus)\n'
                 'add_executable(consumer main.c)\n'
                 'if(SELECTED STREQUAL "phase")\n'
                 '  target_link_libraries(consumer PRIVATE example_motor_drive)\n'
@@ -61,7 +72,7 @@ class ExplicitPlatformEntryTests(unittest.TestCase):
             (sdk / "CMakeLists.txt").write_text(
                 'message(FATAL_ERROR "The consumer entered the SDK developer project")\n')
             (package / "NexusConfigVersion.cmake").write_text(
-                'set(PACKAGE_VERSION "0.3.0")\n'
+                'set(PACKAGE_VERSION "1.0.0")\n'
                 'set(PACKAGE_VERSION_COMPATIBLE TRUE)\n'
                 'set(PACKAGE_VERSION_EXACT TRUE)\n')
             (package / "NexusConfig.cmake").write_text(

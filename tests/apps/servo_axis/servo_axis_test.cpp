@@ -55,8 +55,32 @@ TEST(ServoAxis, InsufficientCurrentCannotInventTheRequiredHoldingTorque) {
     auto experiment = example_servo_reference();
     experiment.derating_at_us = 1500000U;
     experiment.derated_current_limit_a = 0.1F;
+    experiment.parameters_at_us = 0;
     example_servo_report_t report{};
     ASSERT_EQ(example_servo_run(&experiment, &report), NX_SUCCESS);
+    EXPECT_EQ(report.parameter_revision, 1U);
+    EXPECT_TRUE(report.data_complete);
+    EXPECT_FALSE(report.target_reached);
+    EXPECT_FALSE(report.tracking_passed);
+    EXPECT_GT(report.limited_samples, 0U);
+    EXPECT_GT(std::fabs(report.truth_position_rad - 1.0), 0.05);
+}
+
+TEST(ServoAxis, RetuningUnderDeratingRequiresRepresentableCurrent) {
+    auto experiment = example_servo_reference();
+    experiment.derating_at_us = 1500000U;
+    experiment.derated_current_limit_a = 0.1F;
+    example_servo_report_t report{};
+    report.samples = 77U;
+    const auto before = report;
+    /* At 2 s, the PI cannot reconstruct 0.1 A within the Axis bound. */
+    EXPECT_EQ(example_servo_run(&experiment, &report), NX_ERROR_INVALID);
+    EXPECT_EQ(std::memcmp(&report, &before, sizeof(report)), 0);
+
+    /* One eighth of an ampere transfers exactly but cannot hold this load. */
+    experiment.derated_current_limit_a = 0.125F;
+    ASSERT_EQ(example_servo_run(&experiment, &report), NX_SUCCESS);
+    EXPECT_EQ(report.parameter_revision, 2U);
     EXPECT_TRUE(report.data_complete);
     EXPECT_FALSE(report.target_reached);
     EXPECT_FALSE(report.tracking_passed);

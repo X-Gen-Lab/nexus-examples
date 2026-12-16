@@ -16,7 +16,7 @@ int main(void) {
     const nx_axis_parameters_t parameters = {.revision = 1,
                                              .velocity_kp = 2,
                                              .velocity_ki = 1,
-                                             .tracking_rate_per_s = 1,
+                                             .tracking_rate_per_s = 0,
                                              .integral_limit_a = 5,
                                              .position_kp = 2,
                                              .current_limit_a = 5,

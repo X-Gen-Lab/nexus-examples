@@ -73,19 +73,18 @@ F407 source build / F407 源码构建：
 ```sh
 cmake -S apps/usb_configuration -B build/usb-configuration-f407 -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$PWD/external/nexus/cmake/toolchains/arm-gcc.cmake" \
-  -DNEXUS_ASSEMBLY_FILE="$PWD/apps/usb_configuration/assembly.toml" \
   -DCMAKE_BUILD_TYPE=Release
 cmake --build build/usb-configuration-f407 --target usb_configuration --parallel 2
 ```
 
 Default consumption uses the exact `external/nexus` gitlink and matching lock.
-An explicit `NEXUS_SOURCE` is a development selector, not permission to bypass
+Select the SDK with `Nexus_DIR` for standalone builds. Keep the formal
 source identity or clean-checkout requirements. Updated platform integration
 needs its own fresh evidence and a coordinated pin/lock update. The software
 Board owns only reviewed silicon pads, with PCB revision and wiring unknown.
 Physical USB timing, reset, attach/detach and HIL remain **not executed**.
 
-默认使用精确的 `external/nexus` gitlink 与匹配 lock。显式 `NEXUS_SOURCE` 只选择
+默认使用精确的 `external/nexus` gitlink 与匹配 lock。独立构建用 `Nexus_DIR` 选择
 开发来源，不绕过源码身份及 clean-checkout 要求。平台更新必须单独验证并同步更新
 pin/lock。软件 Board 只声明经审阅的芯片引脚，PCB 修订与接线仍未知。
 USB 物理时序、reset、attach/detach 与 HIL 均为**未执行**。

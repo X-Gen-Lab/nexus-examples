@@ -1,7 +1,7 @@
 # GD32F470ZGT6 + DP83848C RMII 链路诊断
 
 此裸机示例面向 GD32F470ZGT6 LQFP144 与外接 DP83848CVV 的独立接线。
-示例使用 锁定的 Nexus 0.3.0 的 `gd32f470_rmii/assembly.toml`，选择 `raw-rmii` 模式。
+示例使用本仓所锁定 Nexus 1.0.0 中的 `gd32f470_rmii/assembly.toml`，选择 `raw-rmii` 模式。
 `phy_wiring` 显式授权这套硬件，时钟审核使用 SDK 内的原板包路径。梁山派继续使用
 自己的板包，其 PHY 型号和接线需按实际 PCB 核对。
 
@@ -16,12 +16,12 @@ MCU 与 PHY 使用 3.3 V I/O。MCU 的 25 MHz 晶振与 PHY 独立时钟分开�
 同一只 50 MHz ±50 ppm CMOS 振荡器持续驱动 PA1 和 PHY 的 X1。按 TI 数据手册设置
 RMII、PHY 地址 1 和自动协商，完成外部复位和 strap 时序，并预留至少 84 ms 的 RMII
 上电稳定时间。启动、DMA 复位和退出期间保持 PHY 供电与参考时钟。
-[TI 数据手册](https://www.ti.com/lit/ds/symlink/dp83848c.pdf) · [平台接线依据](https://github.com/X-Gen-Lab/nexus/tree/701932da53e49abdf63d3b1a1f53ea6db24956f7/tests/integration/assemblies/gd32f470_rmii)
+[TI 数据手册](https://www.ti.com/lit/ds/symlink/dp83848c.pdf) · [平台接线依据](https://github.com/X-Gen-Lab/nexus/tree/7272b6424a691dee536e834f862576bc164587f7/tests/integration/assemblies/gd32f470_rmii)
 
 ## 构建与观察
 
 从示例仓库根目录执行，使用 Arm GNU 工具链与 `dependencies/nexus.lock.json`
-指定的 Nexus 源码。独立 SDK 需要 `gd32f4xx` 包及 `dp83848` 组件。
+指定的 Nexus 源码。独立 SDK 选择 `--package gd32f4xx`，工程通过 `Nexus::DP83848` 链接 PHY 驱动。
 
 ```sh
 sdk="$PWD/external/nexus"

@@ -69,7 +69,12 @@ nx_result_t example_finite_spi_step(example_finite_spi_t* app) {
     if (!app->pending) {
         return app->result;
     }
-    nx_spi_port_service(app->port);
+    if (nx_request_state(&app->request.base) != NX_REQUEST_SETTLED) {
+        nx_result_t progress = nx_spi_port_service(app->port);
+        if (progress != NX_SUCCESS) {
+            return progress;
+        }
+    }
     if (nx_request_state(&app->request.base) != NX_REQUEST_SETTLED) {
         return NX_ERROR_BUSY;
     }
@@ -106,9 +111,9 @@ nx_result_t example_finite_spi_finish(example_finite_spi_t* app) {
         }
     }
     if (app->pending) {
-        (void)example_finite_spi_step(app);
+        nx_result_t progress = example_finite_spi_step(app);
         if (app->pending) {
-            return NX_ERROR_BUSY;
+            return progress;
         }
     }
     nx_result_t result = nx_spi_port_stop(app->port);

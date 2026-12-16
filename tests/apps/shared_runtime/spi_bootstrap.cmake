@@ -37,7 +37,7 @@ foreach(target IN ITEMS spi_bootstrap_application spi_bootstrap_test)
         PRIVATE
             "${spi_bootstrap_config}"
             "${NEXUS_SOURCE}/os/freertos/include"
-            "${NEXUS_SOURCE}/tests/contracts/os_freertos_runtime"
+            "${NEXUS_SOURCE}/tests/integration/kernels/os_freertos_runtime"
             "${NEXUS_SOURCE}/ext/freertos/include"
             "${NEXUS_SOURCE}/ext/freertos/portable/ThirdParty/GCC/Posix"
             "${PROJECT_SOURCE_DIR}/apps/shared_spi_runtime"

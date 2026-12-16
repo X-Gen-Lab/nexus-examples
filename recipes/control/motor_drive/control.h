@@ -11,6 +11,7 @@
 
 #include "bus.h"
 #include "nexus/algorithms/motion.h"
+#include "nexus/control/axis.h"
 #include "nexus/control/current.h"
 #include "nexus/control/drive.h"
 #include "nexus/control/modulation.h"
@@ -28,6 +29,8 @@ extern "C" {
  *       Single-shunt bootstrap voltage is an explicit finite commissioning
  *       action; its initial bus reference is a product input, not a sensor
  *       observation. Phase-shunt code does not consume these two fields.
+ *       A configured external bus or rotor queue is authoritative through
+ *       apply. A provider cannot claim a missing ADC or encoder source.
  *       Configuration and referenced handoff objects stay immutable/stable
  *       until the session is joined; IRQ exclusively consumes each handoff.
  */
@@ -66,10 +69,16 @@ typedef struct {
     bool encoder_reversed;
 } example_motor_drive_config_t;
 
-/** \brief IRQ-exclusive state; Task never reads it during the session loan. */
+/** \brief IRQ-exclusive state initialized before the session loan.
+ * \note The next capture must match the previous candidate's identity.
+ *       Only the provider can report submission or physical adoption.
+ *       Task never reads this state while the session is borrowed.
+ */
 typedef struct {
     const example_motor_drive_config_t* config;
-    nx_power_stage_state_t stage;
+    nx_modulation_config_t modulation;
+    uint32_t tick_hz;
+    uint32_t scan_span_us;
     nx_drive_t fast;
     nx_current_calibration_t calibration;
     nx_drive_feedback_sampler_t feedback_sampler;
@@ -79,10 +88,33 @@ typedef struct {
     nx_motor_voltage_t last_plan;
     nx_power_stage_dc_plan_t dc_plan;
     nx_time_us_t last_angle_at;
-    uint64_t last_sequence;
+    nx_time_us_t cycle_start;
+    uint64_t expected_sequence;
     nx_time_us_t run_until;
     nx_time_us_t startup_until;
-    bool reference_seen;
+    uint32_t expected_trigger;
+    uint8_t expected_mask;
+    bool bus_available;
+    bool encoder_available;
+    /* Before start only Task can use this space. Throughout the loan the
+     * non-reentrant callback is its only user. Each producer defines its
+     * result before use. No value carries over to another cycle. Sensor
+     * conversion, voltage planning and feedback use the union in order. */
+    struct {
+        nx_motor_sample_t sample;
+        nx_drive_output_t output;
+        /* The candidate is copied out only on success. Its DC pointer can
+         * target only dc_plan above and is cleared on every callback exit. */
+        nx_power_stage_plan_t next;
+        union {
+            example_bus_sample_t measured;
+            nx_phase_current_t current;
+            example_rotor_sample_t rotor;
+            nx_encoder_estimate_t encoder;
+            nx_modulation_output_t modulated;
+            nx_drive_feedback_t feedback;
+        } work;
+    } scratch;
 } example_motor_drive_context_t;
 
 /** \brief Complete Task-owned additional current range with finite authority.
@@ -100,13 +132,23 @@ typedef struct {
     uint32_t revision;
 } example_motor_drive_limits_t;
 
-/** \brief Application owns lifecycle flags outside the IRQ-borrowed context. */
+/** \brief Application owns lifecycle flags outside the IRQ-borrowed context.
+ * \note One Task owns references, inhibit and all calls including CiA 402.
+ *       A callback returns its failure directly to the provider. Before Task
+ *       resumes, the provider suppresses output and exposes its fault through
+ *       state or final settlement. The IRQ never writes the Task inhibit.
+ *       Task may inspect the fast fault only after acquire-observed SETTLED.
+ */
 typedef struct {
     const nx_power_stage_t* port;
     example_motor_drive_config_t config;
     nx_power_stage_session_t session;
     example_motor_observations_t observations;
     example_motor_drive_context_t context;
+    /* One Task reuses this result slot in start, admission and stop.
+     * Read it only after a successful query in the same call. It is outside
+     * both the session and the callback loan, never an IRQ input. */
+    nx_power_stage_state_t task_scratch;
     nx_axis_t axis;
     nx_drive_references_t references;
     nx_drive_reference_t reference_slots[4];
@@ -167,11 +209,10 @@ example_motor_drive_set_limits(example_motor_drive_t* drive,
  * \param[in] port: Stable generated PowerStage face, retained until join.
  * \param[in] config: External calibration, angle reference and budgets.
  * \return SUCCESS, INVALID or STATE; rejection preserves drive.
- * \note Single privileged Thread. Core epoch binds from the first actual
- *       provider sample, not an invented constant. Reinitialization requires
- * the sole observation consumer joined and the channel empty. Initialization
- *       does not commission hardware; commissioned=false remains a start
- * rejection.
+ * \note Single privileged Thread. Start binds the epoch from the provider's
+ *       cold state. Every capture must match it. Reinitialization requires
+ *       a joined observation consumer and an empty channel. Start rejects
+ *       an uncommissioned profile.
  */
 nx_result_t
 example_motor_drive_initialize(example_motor_drive_t* drive,
@@ -184,8 +225,11 @@ example_motor_drive_initialize(example_motor_drive_t* drive,
  * \param[in] now: Finite Core time for startup and target expiry.
  * \return SUCCESS means provider ACCEPTED; errors preserve withdrawal duties.
  * \note Uncommissioned profiles reject before any provider call. Calibration
- *       and initial rotor phase must be proven externally. Neutral PWM is not
- *       a claim of isolated power or safe mechanical state.
+ *       and initial rotor phase must be proven externally. Bootstrap requires
+ *       planned application strictly before the startup deadline, including
+ *       warmup. A rejected start leaves no borrow. A retry begins again with
+ *       generation one. Neutral PWM provides no assurance of isolated
+ *       power or a safe mechanical state.
  */
 nx_result_t example_motor_drive_start(example_motor_drive_t* drive,
                                       nx_time_us_t now);

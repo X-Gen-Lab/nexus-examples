@@ -22,6 +22,33 @@
 `commissioned=false` 开始并在会话准入前退出，所以可用于冷态检查。活动链路时序
 需要另有明确授权、接线与有界运行条件的产品工装。
 
+## 主栈与抢占
+
+`assembly.toml` 与 `single.toml` 的 2048 B MSP 只覆盖软件参考的冷态用途。
+ARM 入口在会话准入前退出，RTT 选项不改变准入条件。独立的双电机仿真在 Native
+进程中执行，不能据此确认 MCU 的栈容量。
+
+迁移前，前台轴环叠加 ADC 中断计算的已知栈帧就已超过冷态预留。该记录仅提示
+风险，不能用于当前 SDK 的栈预算。按[独立链接命令](README.md#分别链接相分流和单分流)
+为两条路径分别生成 `-fstack-usage` 记录，结合本次 ELF 反汇编和 map 检查各调用点。
+
+```sh
+for mode in phase single; do
+  out="$work/motor-$mode"
+  find "$out" -name '*.su' -exec cat {} + > "$out/stack.tsv"
+  arm-none-eabi-objdump -d "$out"/bin/*.elf > "$out/disassembly.txt"
+done
+```
+
+若 ADC 可在前台轴环中抢占，先核对 `main`、`example_motor_drive_step` 与
+`nx_axis_step` 同时存活的栈帧，再叠加当时可能进入的 ADC 处理、回调与快环计算。
+按实际内联和调用路径计入异常入栈、浮点上下文、库调用及更高优先级中断。
+缺少帧数据时标为未知，静态估算不能代替实际高水位。
+
+产品必须按自己的前台与中断执行模型重新配置栈。带载前核对实际优化选项、链接图、
+回调、嵌套上限和保护余量，再用同一镜像验证栈水位与越界检测。仅修改
+`commissioned` 或通过 ELF 链接预算不足以验证这些条件。
+
 ## 工装记录
 
 - 绑定 MCU marking、UID、物理 PCB 版本、原理图版本、实际 AFE 和功率级装配，

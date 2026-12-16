@@ -62,10 +62,23 @@ static nx_result_t observe(nx_encoder_tracker_t* tracker,
 }
 
 example_servo_experiment_t example_servo_reference(void) {
-    const example_servo_experiment_t result = {
+    example_servo_experiment_t result = {
         .control = {.axis = {1, 1, 2000, 2000, NX_AXIS_HOLD_ZERO_VELOCITY},
-                    .parameters = {1, 0.8F, 8, 20, 3, 8, 3, 2, 4, -100, 100,
-                                   0.005F, 0.02F, 20000, 0},
+                    .parameters = {.revision = 1,
+                                   .velocity_kp = 0.8F,
+                                   .velocity_ki = 8,
+                                   .tracking_rate_per_s = 0,
+                                   .integral_limit_a = 3,
+                                   .position_kp = 8,
+                                   .current_limit_a = 3,
+                                   .velocity_limit_rad_s = 2,
+                                   .acceleration_rad_s2 = 4,
+                                   .minimum_position_rad = -100,
+                                   .maximum_position_rad = 100,
+                                   .position_tolerance_rad = 0.005F,
+                                   .velocity_tolerance_rad_s = 0.02F,
+                                   .settling_us = 20000,
+                                   .stop_feedforward_a = 0},
                     .current_pi = {2, 200, 0, 0, -12, 12, -12, 12},
                     .encoder_counts_per_turn = 1000000,
                     .current_a_per_code = 0.0005F,
@@ -80,9 +93,11 @@ example_servo_experiment_t example_servo_reference(void) {
         .load_at_us = 1500000,
         .load_nm = 0.03,
         .parameters_at_us = 2000000,
-        .candidate_parameters = {2, 0.9F, 9, 20, 3, 8, 3, 2, 4, -100, 100,
-                                 0.005F, 0.02F, 20000, 0},
         .derated_current_limit_a = 3};
+    result.candidate_parameters = result.control.parameters;
+    result.candidate_parameters.revision = 2;
+    result.candidate_parameters.velocity_kp = 0.9F;
+    result.candidate_parameters.velocity_ki = 9;
     return result;
 }
 

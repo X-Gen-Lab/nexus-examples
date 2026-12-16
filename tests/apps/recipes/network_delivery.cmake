@@ -19,7 +19,7 @@ target_link_libraries(
     network_delivery_test
     PRIVATE
         Nexus::FlashDB
-        Nexus::Algorithms
+        Nexus::AlgorithmsEndian
         Nexus::NativeModel
         Nexus::MCUBootSwapControl
         GTest::gmock_main

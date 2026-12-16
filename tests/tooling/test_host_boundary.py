@@ -14,6 +14,7 @@ from tdd_gate import relevant
 class HostTestBoundaryTests(unittest.TestCase):
     def test_framework_gitlink_triggers_application_contract_checks(self):
         self.assertTrue(relevant('external/googletest'))
+        self.assertTrue(relevant('external/cmsis-nn'))
 
     def configure(self, explicit):
         with tempfile.TemporaryDirectory(prefix='installed host boundary ') as value:

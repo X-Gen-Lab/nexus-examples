@@ -16,6 +16,7 @@ set_target_properties(network_gateway_peer_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     network_gateway_peer_test
     PRIVATE
+        Nexus::CoreTime
         Nexus::LwIPStorage
         GTest::gmock_main
         nexus_owned_warnings

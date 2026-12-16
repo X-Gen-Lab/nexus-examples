@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/X-Gen-Lab/nexus.git",
-  "commit": "701932da53e49abdf63d3b1a1f53ea6db24956f7",
-  "tree": "a97b1b5f92ae1727524177f27446e5885a52e9ab",
+  "commit": "363981e36b307789d42ce4448ee0ba213b60ec4f",
+  "tree": "2f043b32ced89d97f1ccf318ac0d9c8b7c8ea4f7",
   "consumption": "source-find_package",
   "recursive_submodules": true,
-  "baseline_status": "Cross-Vendor Foundation source candidate. One read-only AT24C02 application targets STM32F103RB, STM32F407ZG, GD32F403ZE and GD32F470ZG. Board diagnostics, FreeRTOS GPIO, RGB565, RMII, DCI/IPA and ILI9341 use selected assemblies. Physical qualification is not executed.",
-  "public_api": "find_package(Nexus) / nexus_add_platform / nexus_add_firmware / generated readonly typed factory faces / explicit OS and common component targets"
+  "baseline_status": "Nexus 1.0.0 source integration. Native software references and linked ARM images have separate validation. Physical qualification is not executed.",
+  "public_api": "find_package(Nexus 1.0.0 EXACT CONFIG) / nexus_add_platform / nexus_add_firmware / generated readonly typed factory faces / explicit Core, platform, I/O, OS and component targets"
 }

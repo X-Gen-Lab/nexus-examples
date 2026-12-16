@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.31)
 project(gd32f470_dci_ipa LANGUAGES C ASM)
-find_package(Nexus 0.3.0 EXACT CONFIG REQUIRED)
+find_package(Nexus 1.0.0 EXACT CONFIG REQUIRED)
 
 option(NEXUS_VISION_ILI9341 "Select the external 8080-I display" OFF)
 set(assembly assembly.toml)

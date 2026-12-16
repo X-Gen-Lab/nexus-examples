@@ -10,7 +10,8 @@ if(NOT NEXUS_EXAMPLES_FREERTOS_POSIX_TESTS)
 endif()
 if(
     EXISTS "${NEXUS_SOURCE}/.nexus-source-sdk.json"
-    OR NOT EXISTS "${NEXUS_SOURCE}/tests/contracts/os_freertos_runtime/CMakeLists.txt"
+    OR NOT EXISTS
+        "${NEXUS_SOURCE}/tests/integration/kernels/os_freertos_runtime/CMakeLists.txt"
 )
     message(
         FATAL_ERROR
@@ -21,7 +22,7 @@ endif()
 find_package(Threads REQUIRED)
 set(NEXUS_SOURCE_DIR "${NEXUS_SOURCE}")
 add_subdirectory(
-    "${NEXUS_SOURCE}/tests/contracts/os_freertos_runtime"
+    "${NEXUS_SOURCE}/tests/integration/kernels/os_freertos_runtime"
     freertos-kernel
     EXCLUDE_FROM_ALL
 )

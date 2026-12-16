@@ -22,8 +22,21 @@ example_drive_config_t control_config() {
     result.wheel_limit_rad_s = 10;
     result.command_lifetime_us = 30000;
     result.axis = {1, 1, 2000, 2000, NX_AXIS_INHIBIT_AFTER_DWELL};
-    result.parameters = {1,   0.8F,  8,    20,    8,     2,     8, 10,
-                         100, -1000, 1000, 0.01F, 0.05F, 10000, 0};
+    result.parameters.revision = 1;
+    result.parameters.velocity_kp = 0.8F;
+    result.parameters.velocity_ki = 8;
+    result.parameters.tracking_rate_per_s = 0;
+    result.parameters.integral_limit_a = 8;
+    result.parameters.position_kp = 2;
+    result.parameters.current_limit_a = 8;
+    result.parameters.velocity_limit_rad_s = 10;
+    result.parameters.acceleration_rad_s2 = 100;
+    result.parameters.minimum_position_rad = -1000;
+    result.parameters.maximum_position_rad = 1000;
+    result.parameters.position_tolerance_rad = 0.01F;
+    result.parameters.velocity_tolerance_rad_s = 0.05F;
+    result.parameters.settling_us = 10000;
+    result.parameters.stop_feedforward_a = 0;
     result.current_pi = {2, 2000, 0, 0, -24, 24, -24, 24};
     return result;
 }
@@ -56,6 +69,10 @@ class DriveControl : public testing::Test {
 TEST_F(DriveControl, ActualAxesAdoptCompleteTargetsWithCommonScaling) {
     const example_drive_command_t command = {1, 1, 1, 1000, 1, 2};
     ASSERT_EQ(example_drive_accept(&drive, &command, 1000), NX_SUCCESS);
+    for (const auto& axis : drive.axis) {
+        EXPECT_EQ(axis.accepted_at, 1000U);
+        EXPECT_EQ(axis.output.adopted_at, 0U);
+    }
     example_drive_observation_t observation = {};
     cycle(2000, &observation);
     EXPECT_NEAR(observation.raw_wheel_rad_s[0], 6, 1e-6F);

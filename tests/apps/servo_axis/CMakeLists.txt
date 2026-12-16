@@ -1,4 +1,4 @@
-# Public AxisControl and real scalar current PI close against an independent plant.
+# The example axis controller and real scalar current PI close against an independent plant.
 # Author: Nexus Team
 include("${PROJECT_SOURCE_DIR}/recipes/control/servo_axis/firmware.cmake")
 add_executable(servo_axis_test "${CMAKE_CURRENT_LIST_DIR}/servo_axis_test.cpp")

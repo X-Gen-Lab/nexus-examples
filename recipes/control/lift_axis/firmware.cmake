@@ -12,7 +12,7 @@ if(NOT TARGET example_lift_axis)
     )
     target_link_libraries(
         example_lift_axis
-        PUBLIC Nexus::AxisControl
+        PUBLIC Nexus::AxisControl Nexus::CoreTime
         PRIVATE nexus_owned_warnings nexus_build_options
     )
 endif()

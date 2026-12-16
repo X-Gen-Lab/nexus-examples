@@ -16,7 +16,7 @@ target_link_libraries(
     storage_reference_test
     PRIVATE
         Nexus::FlashDB
-        Nexus::Algorithms
+        Nexus::AlgorithmsEndian
         Nexus::Settings
         Nexus::FlashStorage
         Nexus::NativeModel

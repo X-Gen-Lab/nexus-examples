@@ -7,6 +7,7 @@
  * \copyright       Copyright (c) 2026 Nexus Team
  */
 #include "cia402_motor.h"
+#include "nexus/control/drive.h"
 #include <float.h>
 #include <math.h>
 

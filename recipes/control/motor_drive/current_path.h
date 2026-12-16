@@ -40,7 +40,7 @@ example_motor_path_sample(const example_motor_drive_context_t* context,
  * \param[in] constraints: Qualified selected profile and timing budgets.
  * \param[in] requested: Finite stationary alpha/beta voltage.
  * \param[in] bus_v: Qualified positive DC-link voltage.
- * \param[out] modulation: Full selected quantized average-voltage result.
+ * \param[out] modulation: Separate scratch, valid only on SUCCESS.
  * \param[out] plan: Complete pulse/capture plan; caller assigns next sequence.
  * \return SUCCESS or exact planner/profile failure, never a partial plan.
  */
@@ -53,12 +53,14 @@ nx_result_t example_motor_path_plan(example_motor_drive_context_t* context,
 /** \brief Initialize a selected finite session's first complete output plan.
  * \param[in,out] context: Stable owner containing the descriptor storage.
  * \param[in] constraints: Same qualified profile used for later planning.
+ * \param[out] work: Separate caller-owned scratch for bootstrap planning.
  * \param[out] plan: Initial sequence-zero selected pulse/capture group.
  * \return SUCCESS or exact unsupported/unqualified initial profile.
  */
 nx_result_t
 example_motor_path_initial(example_motor_drive_context_t* context,
                            const nx_modulation_config_t* constraints,
+                           nx_modulation_output_t* work,
                            nx_power_stage_plan_t* plan);
 
 #ifdef __cplusplus

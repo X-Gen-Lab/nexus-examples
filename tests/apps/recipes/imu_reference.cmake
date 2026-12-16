@@ -16,7 +16,7 @@ target_link_libraries(
     imu_reference_test
     PRIVATE
         Nexus::LSM6DSOX
-        Nexus::Algorithms
+        Nexus::AlgorithmsAttitude
         GTest::gmock_main
         nexus_owned_warnings
         nexus_build_options

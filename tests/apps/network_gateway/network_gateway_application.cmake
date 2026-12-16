@@ -20,6 +20,7 @@ set_target_properties(
 target_link_libraries(
     network_gateway_application_test
     PRIVATE
+        Nexus::CoreTime
         Nexus::LwIPTCPStorage
         Nexus::TLSStorage
         Nexus::CoreMQTTStorage

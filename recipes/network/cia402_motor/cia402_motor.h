@@ -8,6 +8,7 @@
 
 #include "control.h"
 #include "nexus/components/cia402_position.h"
+#include "nexus/control/axis.h"
 
 #ifdef __cplusplus
 extern "C" {

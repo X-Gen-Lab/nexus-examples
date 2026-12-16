@@ -1,6 +1,32 @@
-# Fixed model composition uses only the public inference adapter.
+# Only this host-side numerical graph needs the two upstream kernels.
 # Author: Nexus Team
-nexus_add_cmsis_nn()
+execute_process(
+    COMMAND
+        "${Python3_EXECUTABLE}" -B
+        "${PROJECT_SOURCE_DIR}/scripts/inference_lock.py"
+    OUTPUT_VARIABLE inference_inputs
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    COMMAND_ERROR_IS_FATAL ANY
+)
+set_property(
+    DIRECTORY
+    APPEND
+    PROPERTY CMAKE_CONFIGURE_DEPENDS ${inference_inputs}
+)
+set(inference_root "${PROJECT_SOURCE_DIR}/external/cmsis-nn")
+add_library(
+    example_inference_kernels
+    STATIC
+    "${inference_root}/Source/FullyConnectedFunctions/arm_fully_connected_s8.c"
+    "${inference_root}/Source/NNSupportFunctions/arm_nn_vec_mat_mult_t_s8.c"
+)
+nexus_apply_target_policy(example_inference_kernels)
+target_include_directories(
+    example_inference_kernels
+    SYSTEM
+    PUBLIC "${inference_root}/Include"
+)
+target_link_libraries(example_inference_kernels PRIVATE nexus_build_options)
 add_executable(
     inference_reference_test
     "${CMAKE_CURRENT_LIST_DIR}/inference_reference_test.cpp"
@@ -15,10 +41,15 @@ set_target_properties(inference_reference_test PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(
     inference_reference_test
     PRIVATE
-        Nexus::AlgorithmsCMSISNN
+        Nexus::CoreTypes
+        example_inference_kernels
         GTest::gmock_main
         nexus_owned_warnings
         nexus_build_options
+)
+target_link_options(
+    inference_reference_test
+    PRIVATE "LINKER:--wrap=arm_fully_connected_s8"
 )
 add_test(
     NAME inference_reference_google

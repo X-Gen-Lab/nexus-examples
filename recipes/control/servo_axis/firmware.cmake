@@ -16,7 +16,7 @@ target_include_directories(
 )
 target_link_libraries(
     example_servo_axis
-    PUBLIC Nexus::AxisControl Nexus::Algorithms
+    PUBLIC Nexus::AxisControl Nexus::AlgorithmsPID
     PRIVATE nexus_owned_warnings nexus_build_options
 )
 nexus_apply_target_policy(example_servo_axis)

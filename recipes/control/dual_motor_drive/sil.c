@@ -7,6 +7,7 @@
  * \copyright       Copyright (c) 2026 Nexus Team
  */
 #include "sil.h"
+#include "nexus/control/drive.h"
 #include <math.h>
 #include <stddef.h>
 
