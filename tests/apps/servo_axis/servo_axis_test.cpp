@@ -29,7 +29,7 @@ TEST(ServoAxis, LoadedPositionUsesRealCascadeAndMeasuredSettling) {
 
 TEST(ServoAxis, VelocityModeClosesTheInnerCurrentLoopUnderLoad) {
     auto experiment = example_servo_reference();
-    experiment.mode = MC_AXIS_VELOCITY;
+    experiment.mode = NX_AXIS_VELOCITY;
     experiment.velocity_rad_s = 1.2F;
     example_servo_report_t report{};
     ASSERT_EQ(example_servo_run(&experiment, &report), NX_SUCCESS);
@@ -41,7 +41,7 @@ TEST(ServoAxis, VelocityModeClosesTheInnerCurrentLoopUnderLoad) {
 
 TEST(ServoAxis, CurrentModeUsesQuantizedAdcRatherThanAssigningPlantCurrent) {
     auto experiment = example_servo_reference();
-    experiment.mode = MC_AXIS_CURRENT;
+    experiment.mode = NX_AXIS_CURRENT;
     experiment.current_a = 1.0F;
     example_servo_report_t report{};
     ASSERT_EQ(example_servo_run(&experiment, &report), NX_SUCCESS);
@@ -55,8 +55,32 @@ TEST(ServoAxis, InsufficientCurrentCannotInventTheRequiredHoldingTorque) {
     auto experiment = example_servo_reference();
     experiment.derating_at_us = 1500000U;
     experiment.derated_current_limit_a = 0.1F;
+    experiment.parameters_at_us = 0;
     example_servo_report_t report{};
     ASSERT_EQ(example_servo_run(&experiment, &report), NX_SUCCESS);
+    EXPECT_EQ(report.parameter_revision, 1U);
+    EXPECT_TRUE(report.data_complete);
+    EXPECT_FALSE(report.target_reached);
+    EXPECT_FALSE(report.tracking_passed);
+    EXPECT_GT(report.limited_samples, 0U);
+    EXPECT_GT(std::fabs(report.truth_position_rad - 1.0), 0.05);
+}
+
+TEST(ServoAxis, RetuningUnderDeratingRequiresRepresentableCurrent) {
+    auto experiment = example_servo_reference();
+    experiment.derating_at_us = 1500000U;
+    experiment.derated_current_limit_a = 0.1F;
+    example_servo_report_t report{};
+    report.samples = 77U;
+    const auto before = report;
+    /* At 2 s, the PI cannot reconstruct 0.1 A within the Axis bound. */
+    EXPECT_EQ(example_servo_run(&experiment, &report), NX_ERROR_INVALID);
+    EXPECT_EQ(std::memcmp(&report, &before, sizeof(report)), 0);
+
+    /* One eighth of an ampere transfers exactly but cannot hold this load. */
+    experiment.derated_current_limit_a = 0.125F;
+    ASSERT_EQ(example_servo_run(&experiment, &report), NX_SUCCESS);
+    EXPECT_EQ(report.parameter_revision, 2U);
     EXPECT_TRUE(report.data_complete);
     EXPECT_FALSE(report.target_reached);
     EXPECT_FALSE(report.tracking_passed);
@@ -76,7 +100,7 @@ TEST(ServoAxis, MissingRecordIsNotFilledWithZeroError) {
 
 TEST(ServoAxis, BoundaryStatisticsUseTheReferenceObservedByTheSensors) {
     auto experiment = example_servo_reference();
-    experiment.mode = MC_AXIS_VELOCITY;
+    experiment.mode = NX_AXIS_VELOCITY;
     experiment.velocity_rad_s = 1.2F;
     experiment.evaluation_start_us = 2000U;
     experiment.evaluation_samples = 1U;
@@ -101,13 +125,13 @@ TEST(ServoAxis, ControlledStopIsAdoptedBeforeObservedPhysicalRest) {
 TEST(ServoAxis, CommandExpiryDoesNotBecomeANewMotionAuthorization) {
     auto experiment = example_servo_reference();
     experiment.valid_until_us = 500000U;
-    experiment.control.axis.stop_policy = MC_AXIS_INHIBIT_AFTER_DWELL;
+    experiment.control.axis.stop_policy = NX_AXIS_INHIBIT_AFTER_DWELL;
     example_servo_report_t report{};
     ASSERT_EQ(example_servo_run(&experiment, &report), NX_SUCCESS);
     EXPECT_TRUE(report.command_expired);
     EXPECT_EQ(report.stop_adopted_at, 500000U);
     EXPECT_EQ(report.axis_fault, NX_ERROR_TIMEOUT);
-    EXPECT_EQ(report.final_state, MC_AXIS_FAULT);
+    EXPECT_EQ(report.final_state, NX_AXIS_FAULT);
     EXPECT_FALSE(report.tracking_passed);
 }
 

@@ -5,7 +5,7 @@
  */
 #ifndef EXAMPLE_LIFT_AXIS_H
 #define EXAMPLE_LIFT_AXIS_H
-#include "motion/axis.h"
+#include "nexus/control/axis.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -70,7 +70,7 @@ typedef struct {
  *       own hardware contract. Ordinary booleans are not concurrent mailboxes.
  */
 typedef struct {
-    mc_axis_feedback_t motion;
+    nx_axis_feedback_t motion;
     nx_time_us_t brake_sampled_at;
     nx_time_us_t support_sampled_at;
     nx_time_us_t switches_sampled_at;
@@ -87,7 +87,7 @@ typedef struct {
 /** \brief Copied requests/facts; external owners execute and confirm actions.
  */
 typedef struct {
-    mc_axis_output_t axis;
+    nx_axis_output_t axis;
     example_lift_state_t state;
     example_lift_homing_t homing;
     example_lift_brake_request_t brake_request;
@@ -100,7 +100,7 @@ typedef struct {
 /** \brief Single-executor state, retained until all users and I/O have joined.
  */
 typedef struct {
-    mc_axis_t* axis;
+    nx_axis_t* axis;
     example_lift_config_t config;
     example_lift_output_t output;
     example_lift_state_t state;
@@ -125,7 +125,7 @@ typedef struct {
  * \return SUCCESS or INVALID/STATE; rejection preserves lift.
  * \note Task-only. Caller serializes every call and all Axis use; no worker.
  */
-nx_result_t example_lift_initialize(example_lift_t* lift, mc_axis_t* axis,
+nx_result_t example_lift_initialize(example_lift_t* lift, nx_axis_t* axis,
                                     const example_lift_config_t* config);
 /** \brief Start support building while the qualified brake remains engaged.
  * \param[in,out] lift: SECURED owner without a latched fault.

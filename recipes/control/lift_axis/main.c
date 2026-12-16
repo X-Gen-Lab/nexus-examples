@@ -11,11 +11,12 @@
 #include <stdio.h>
 
 int main(void) {
-    const mc_axis_config_t axis_config = {1, 1, 2000, 2000,
-                                          MC_AXIS_HOLD_ZERO_VELOCITY};
-    const mc_axis_parameters_t parameters = {.revision = 1,
+    const nx_axis_config_t axis_config = {1, 1, 2000, 2000,
+                                          NX_AXIS_HOLD_ZERO_VELOCITY};
+    const nx_axis_parameters_t parameters = {.revision = 1,
                                              .velocity_kp = 2,
                                              .velocity_ki = 1,
+                                             .tracking_rate_per_s = 0,
                                              .integral_limit_a = 5,
                                              .position_kp = 2,
                                              .current_limit_a = 5,
@@ -53,11 +54,11 @@ int main(void) {
                                                .home_hysteresis_rad = 0.002F,
                                                .upper_limit_rad = 1,
                                                .lower_limit_rad = -0.1F};
-    mc_axis_t axis;
+    nx_axis_t axis;
     example_lift_t lift;
     example_lift_model_t model;
     nx_time_us_t now = 1000;
-    if (mc_axis_initialize(&axis, &axis_config, &parameters) != NX_SUCCESS ||
+    if (nx_axis_initialize(&axis, &axis_config, &parameters) != NX_SUCCESS ||
         example_lift_initialize(&lift, &axis, &lift_config) != NX_SUCCESS ||
         example_lift_model_initialize(&model, &plant, 1, 1, now) !=
             NX_SUCCESS) {

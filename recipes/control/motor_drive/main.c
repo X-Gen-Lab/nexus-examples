@@ -53,14 +53,30 @@ static nx_result_t capture(void* context,
 #endif
 }
 
-int main(void) {
+/* Return the cold configuration frame before any session can run. */
+static nx_result_t prepare(void) {
+    const nx_power_stage_t* port =
+        nx_factory_power_stage_ref(NX_POWER_STAGE_REF_DRIVE);
+#if defined(EXAMPLE_MOTOR_RTT)
+    nx_power_stage_state_t state;
+    if (nx_power_stage_state(port, &state) != NX_SUCCESS ||
+        nx_rtt_init(&s_rtt, 1, "motor-v1", s_up, sizeof(s_up), s_down,
+                    sizeof(s_down)) != NX_SUCCESS) {
+        return NX_ERROR_STATE;
+    }
+    s_rtt_port = nx_rtt_log_sink(&s_rtt);
+    if (example_motor_telemetry_initialize(&s_telemetry, rtt_write, &s_rtt_port,
+                                           state.tick_hz) != NX_SUCCESS) {
+        return NX_ERROR_STATE;
+    }
+#endif
     /* These constants exercise software composition. They are not measured
      * power-board calibration or proof of an initial rotor reference. */
     example_motor_drive_config_t selected = example_motor_drive_reference();
 #if defined(EXAMPLE_SINGLE_SHUNT)
-    selected.topology = MC_MODULATION_SINGLE_SHUNT;
+    selected.topology = NX_MODULATION_SINGLE_SHUNT;
     selected.phase_samples = 1;
-    selected.bootstrap_voltage_ab = (mc_motor_ab_t){2, 1};
+    selected.bootstrap_voltage_ab = (nx_motor_ab_t){2, 1};
     selected.bootstrap_bus_voltage_v = 24;
     selected.maximum_scan_span_us = 500;
     for (size_t phase = 1; phase < 3; ++phase) {
@@ -70,29 +86,19 @@ int main(void) {
     /* This route has no bus/rotor ranks. A commissioned product must bind
      * qualified external observation queues before enabling the session. */
 #endif
+    return example_motor_drive_initialize(&s_drive, port, &selected);
+}
+
+int main(void) {
     if (nx_platform_start().primary != NX_SUCCESS) {
         return 1;
     }
-    const nx_power_stage_t* port =
-        nx_factory_power_stage_ref(NX_POWER_STAGE_REF_DRIVE);
 #if defined(EXAMPLE_MOTOR_RTT)
-    nx_power_stage_state_t state;
-    if (nx_power_stage_state(port, &state) != NX_SUCCESS ||
-        nx_rtt_init(&s_rtt, 1, "motor-v1", s_up, sizeof(s_up), s_down,
-                    sizeof(s_down)) != NX_SUCCESS) {
-        return nx_platform_stop() == NX_SUCCESS ? 2 : 3;
-    }
-    s_rtt_port = nx_rtt_log_sink(&s_rtt);
-    if (example_motor_telemetry_initialize(&s_telemetry, rtt_write, &s_rtt_port,
-                                           state.tick_hz) != NX_SUCCESS) {
-        return nx_platform_stop() == NX_SUCCESS ? 2 : 3;
-    }
     void* sink_context = &s_telemetry;
 #else
     void* sink_context = &s_latest;
 #endif
-    nx_result_t result =
-        example_motor_drive_initialize(&s_drive, port, &selected);
+    nx_result_t result = prepare();
     if (result == NX_SUCCESS) {
         result = example_motor_drive_start(&s_drive, nx_time_now_us());
     }

@@ -1,6 +1,5 @@
 # No provider, GPIO worker or product safety policy is hidden in this leaf.
 # Author: Nexus Team
-include("${CMAKE_CURRENT_LIST_DIR}/../motion/kernels.cmake")
 if(NOT TARGET example_lift_axis)
     add_library(
         example_lift_axis
@@ -13,7 +12,7 @@ if(NOT TARGET example_lift_axis)
     )
     target_link_libraries(
         example_lift_axis
-        PUBLIC motion_axis Nexus::CoreTime
+        PUBLIC Nexus::AxisControl Nexus::CoreTime
         PRIVATE nexus_owned_warnings nexus_build_options
     )
 endif()

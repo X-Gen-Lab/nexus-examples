@@ -36,22 +36,27 @@ flowchart LR
 
 ## 配置和运行
 
-从 `nexus-examples` 根目录使用已安装的 Nexus 1.0.0 Source SDK 构建。
-[示例控制代码](../motion/)随本仓源文件一起编译。
+先[导出锁定的 SDK](../README.md#从锁定源码导出-sdk)。本配方复用
+[相分流电驱桥](../motor_drive/firmware.cmake)及其公开 SDK 目标。每轴单独调用
+`example_motor_drive_initialize` 和 `example_motor_drive_start`，在模型时钟下
+推进两份会话。生产板上的激励许可不在此实验范围内。
 
 ```sh
-cmake -S recipes/control/dual_motor_drive -B build/dual-pmsm -G Ninja \
-  -DNexus_DIR=/path/to/sdk/lib/cmake/Nexus
-cmake --build build/dual-pmsm --parallel 2
-ctest --test-dir build/dual-pmsm --output-on-failure
+cmake -S recipes/control/dual_motor_drive -B "$work/dual-pmsm" -G Ninja \
+  -DNexus_DIR="$prefix/lib/cmake/Nexus" \
+  -DNEXUS_EXPECTED_SOURCE_REVISION="$revision"
+cmake --build "$work/dual-pmsm" --parallel 2
+ctest --test-dir "$work/dual-pmsm" --verbose --no-tests=error
 ```
 
-成功运行输出 `software_only=1`、两轴速度、RMS 速度误差和故障状态，返回零。
-默认实验为一秒。修改 `example_dual_motor_experiment_t` 可分别选择 CURRENT、
-VELOCITY、POSITION，施加单轴 Task 暂停、ADC 饱和或有限受控停止。
+查看 `dual_motor_drive_software` 的 `software_only=1`、样本数、双轴速度、
+RMS 速度误差和故障码。[main.c](main.c) 要求两轴均已结清且无故障，每轴 RMS
+速度误差均小于 0.8 rad/s。[sil.c](sil.c) 中的 `example_dual_motor_reference`
+设定一秒实验，后半秒评价速度。通过 `example_dual_motor_experiment_t` 可分别
+选择 CURRENT、VELOCITY、POSITION，施加单轴 Task 暂停、ADC 饱和或受控停止。
 
 设置 `bus_limits_at_us` 可启用 Task 共母线预算。策略调用真实
-`mc_drive_bus_limit()`，分别预留双轴消费和回生，再将对称电流范围提交实际 Axis。
+`nx_drive_bus_limit()`，分别预留双轴消费和回生，再将对称电流范围提交实际 Axis。
 这是保守示例：仅准入 `Id=0`；`power_bound_w_per_a` 是产品必须确认的所选工况
 功率上界系数，不是把相电流当作母线电流。两个方向不按相反功率相抵。
 默认软件参考 20 W/A 是模型常数，不是电机硬件标定。
@@ -62,9 +67,10 @@ VELOCITY、POSITION，施加单轴 Task 暂停、ADC 饱和或有限受控停止
 报告同时保留软件预留功率上界、实际连续反馈采用电流，以及仅用于评价的模型
 双消费、双回生和相反流向计数。后者不会反向进入控制器。
 
-本仓维护者可显式增加 `-DEXAMPLE_CONTROL_TESTS=ON`，使用本仓锁定的
-GoogleTest/GoogleMock 执行单轴桥、真实双 PMSM 组合和绝对角度交接合同。
-生产示例默认不构建测试框架。
+维护者可使用包含 `cia402` 的 SDK，在新构建目录配置时额外传入
+`-DEXAMPLE_CONTROL_TESTS=ON`。此时需本仓锁定的 GoogleTest／GoogleMock，
+覆盖单轴桥、双 PMSM、角度和母线交接、单分流以及
+[CiA402 电驱](../../network/cia402_motor/README.md)合同。默认只运行软件参考。
 
 ## 故障与退出
 

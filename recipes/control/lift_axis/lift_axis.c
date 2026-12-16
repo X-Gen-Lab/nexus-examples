@@ -47,7 +47,7 @@ static nx_result_t command(example_lift_t* l, float velocity,
                            nx_time_us_t now) {
     if (l->sequence == UINT32_MAX)
         return NX_ERROR_EXHAUSTED;
-    mc_axis_command_t c = {.mode = MC_AXIS_VELOCITY,
+    nx_axis_command_t c = {.mode = NX_AXIS_VELOCITY,
                            .clock_domain = l->axis->config.clock_domain,
                            .epoch = l->axis->config.epoch,
                            .sequence = l->sequence + 1U,
@@ -56,7 +56,7 @@ static nx_result_t command(example_lift_t* l, float velocity,
                            .position_rad = 0,
                            .velocity_rad_s = velocity,
                            .current_a = l->config.support_feedforward_a};
-    nx_result_t result = mc_axis_accept(l->axis, &c, now);
+    nx_result_t result = nx_axis_accept(l->axis, &c, now);
     if (result == NX_SUCCESS) {
         ++l->sequence;
         l->commanded_velocity_rad_s = velocity;
@@ -85,7 +85,7 @@ static nx_result_t fail(example_lift_t* l, const example_lift_feedback_t* f,
     l->candidate_reference = false;
     l->output.brake_request =
         power ? l->config.on_power_loss : l->config.on_feedback_loss;
-    (void)mc_axis_disable(l->axis);
+    (void)nx_axis_disable(l->axis);
     publish(l, f);
     l->output.axis.current_a = 0;
     l->output.support_unconfirmed =
@@ -93,12 +93,12 @@ static nx_result_t fail(example_lift_t* l, const example_lift_feedback_t* f,
           fresh(f->brake_sampled_at, now, l->config.maximum_feedback_age_us));
     return NX_ERROR_STATE;
 }
-nx_result_t example_lift_initialize(example_lift_t* l, mc_axis_t* axis,
+nx_result_t example_lift_initialize(example_lift_t* l, nx_axis_t* axis,
                                     const example_lift_config_t* c) {
     if (l == NULL || axis == NULL || c == NULL ||
         !disjoint(l, sizeof(*l), axis, sizeof(*axis)) ||
         !disjoint(l, sizeof(*l), c, sizeof(*c)) || !axis->initialized ||
-        axis->config.stop_policy != MC_AXIS_HOLD_ZERO_VELOCITY ||
+        axis->config.stop_policy != NX_AXIS_HOLD_ZERO_VELOCITY ||
         c->maximum_feedback_age_us == 0U || c->handover_timeout_us == 0U ||
         c->homing_timeout_us == 0U || c->homing_phase_timeout_us == 0U ||
         c->homing_phase_timeout_us > c->homing_timeout_us ||
@@ -114,7 +114,7 @@ nx_result_t example_lift_initialize(example_lift_t* l, mc_axis_t* axis,
         c->support_feedforward_a != axis->parameters.stop_feedforward_a ||
         !policy(c->on_feedback_loss) || !policy(c->on_power_loss))
         return NX_ERROR_INVALID;
-    if (axis->state != MC_AXIS_DISABLED)
+    if (axis->state != NX_AXIS_DISABLED)
         return NX_ERROR_STATE;
     *l = (example_lift_t){.axis = axis,
                           .config = *c,
@@ -137,12 +137,12 @@ nx_result_t example_lift_start(example_lift_t* l,
         nx_deadline_finite_after(now, l->config.handover_timeout_us, &deadline);
     if (result != NX_SUCCESS)
         return result;
-    result = mc_axis_enable(l->axis, &f->motion, now);
+    result = nx_axis_enable(l->axis, &f->motion, now);
     if (result != NX_SUCCESS)
         return result;
     result = command(l, 0, now, deadline, now);
     if (result != NX_SUCCESS) {
-        (void)mc_axis_disable(l->axis);
+        (void)nx_axis_disable(l->axis);
         return result;
     }
     l->state = EXAMPLE_LIFT_BUILD_SUPPORT;
@@ -174,7 +174,7 @@ nx_result_t example_lift_request_stop(example_lift_t* l, nx_time_us_t now) {
         nx_deadline_finite_after(now, l->config.handover_timeout_us, &deadline);
     if (result != NX_SUCCESS)
         return result;
-    result = mc_axis_request_stop(l->axis);
+    result = nx_axis_request_stop(l->axis);
     if (result == NX_SUCCESS) {
         l->state = EXAMPLE_LIFT_STOPPING;
         l->deadline = deadline;
@@ -312,11 +312,11 @@ nx_result_t example_lift_step(example_lift_t* l,
         *out = l->output;
         return result;
     }
-    const mc_axis_limits_t limits = {-l->axis->parameters.current_limit_a,
+    const nx_axis_limits_t limits = {-l->axis->parameters.current_limit_a,
                                      l->axis->parameters.current_limit_a};
-    mc_axis_output_t axis_output;
+    nx_axis_output_t axis_output;
     result =
-        mc_axis_step(l->axis, &f->motion, &limits, now, dt_s, &axis_output);
+        nx_axis_step(l->axis, &f->motion, &limits, now, dt_s, &axis_output);
     if (result != NX_SUCCESS) {
         result = fail(l, f, now, result, false);
         *out = l->output;
@@ -351,8 +351,8 @@ nx_result_t example_lift_step(example_lift_t* l,
                 result = fail(l, f, now, NX_ERROR_STATE, false);
                 break;
             }
-            if (axis_output.state == MC_AXIS_STOPPING ||
-                axis_output.state == MC_AXIS_HOLDING) {
+            if (axis_output.state == NX_AXIS_STOPPING ||
+                axis_output.state == NX_AXIS_HOLDING) {
                 if (axis_output.command_expired && l->fault == NX_SUCCESS)
                     l->fault = NX_ERROR_TIMEOUT;
                 result = example_lift_request_stop(l, now);
@@ -363,14 +363,14 @@ nx_result_t example_lift_step(example_lift_t* l,
                 result = fail(l, f, now, NX_ERROR_STATE, false);
                 break;
             }
-            if (axis_output.state == MC_AXIS_HOLDING && f->support_confirmed) {
+            if (axis_output.state == NX_AXIS_HOLDING && f->support_confirmed) {
                 l->state = EXAMPLE_LIFT_ENGAGING;
                 l->output.brake_request = EXAMPLE_LIFT_BRAKE_CLOSE;
             }
             break;
         case EXAMPLE_LIFT_ENGAGING:
             if (f->brake == EXAMPLE_LIFT_BRAKE_ENGAGED) {
-                (void)mc_axis_disable(l->axis);
+                (void)nx_axis_disable(l->axis);
                 l->output.axis.current_a = 0;
                 l->state = EXAMPLE_LIFT_SECURED;
                 l->homing = EXAMPLE_LIFT_HOME_IDLE;
@@ -402,8 +402,8 @@ nx_result_t example_lift_reset(example_lift_t* l,
         fabsf(f->motion.velocity_rad_s) >
             l->axis->parameters.velocity_tolerance_rad_s)
         return NX_ERROR_STATE;
-    (void)mc_axis_disable(l->axis);
-    nx_result_t result = mc_axis_clear_fault(l->axis);
+    (void)nx_axis_disable(l->axis);
+    nx_result_t result = nx_axis_clear_fault(l->axis);
     if (result != NX_SUCCESS)
         return result;
     l->state = EXAMPLE_LIFT_SECURED;

@@ -1,6 +1,5 @@
 # The sensor-only application and shared independent DC plant stay separate.
 # Author: Nexus Team
-include("${CMAKE_CURRENT_LIST_DIR}/../motion/kernels.cmake")
 add_library(
     example_servo_axis
     STATIC
@@ -17,7 +16,7 @@ target_include_directories(
 )
 target_link_libraries(
     example_servo_axis
-    PUBLIC motion_axis Nexus::AlgorithmsPID
+    PUBLIC Nexus::AxisControl Nexus::AlgorithmsPID
     PRIVATE nexus_owned_warnings nexus_build_options
 )
 nexus_apply_target_policy(example_servo_axis)

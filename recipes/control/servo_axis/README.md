@@ -1,6 +1,6 @@
 # 单轴位置／速度／电流软件参考
 
-本例把[示例轴控制器](../motion/axis.h)、真实 C 电流 PI 与独立带载直流电机模型
+本例把 `Nexus::AxisControl`、`Nexus::AlgorithmsPID` 和独立带载直流电机模型
 连成有限时长闭环。它验证软件接口和控制链路，不能作为实际电机、功率板、
 FOC、机械安全、调参稳定性或实时性能的验收依据。
 
@@ -16,22 +16,25 @@ FOC、机械安全、调参稳定性或实时性能的验收依据。
                               独立真值 → 结果评估
 ```
 
-`servo_control.c` 只接收已校准的传感器值和示例轴控制器输出，不读取模型状态。
+[servo_control.c](servo_control.c) 在 `example_servo_control_initialize` 中分别
+初始化 Axis 和电流 PI。电流环只接收已校准的测量值和 Axis 输出，不读取模型状态。
 `servo_sil.c` 负责明确的采样时序、实验和统计；模型与双轮例共用
 `../differential_drive/sil_model.c`，没有第二份电机算法。
 
 ## 运行
 
-从示例仓根目录使用已安装的 Nexus 1.0.0 Source SDK 构建。
+先[导出锁定的 SDK](../README.md#从锁定源码导出-sdk)。在示例仓根目录执行以下命令。
 
 ```sh
-cmake -S recipes/control/servo_axis -B build/servo-axis \
-  -DNexus_DIR=/absolute/sdk/lib/cmake/Nexus
-cmake --build build/servo-axis --target servo_axis_reference
-ctest --test-dir build/servo-axis --output-on-failure
+cmake -S recipes/control/servo_axis -B "$work/servo-axis" -G Ninja \
+  -DNexus_DIR="$prefix/lib/cmake/Nexus" \
+  -DNEXUS_EXPECTED_SOURCE_REVISION="$revision"
+cmake --build "$work/servo-axis" --target servo_axis_reference --parallel 2
+ctest --test-dir "$work/servo-axis" --output-on-failure --no-tests=error
 ```
 
-固定参考运行 6.001 s：目标位置 1 rad，最大速度 2 rad/s、加速度 4 rad/s²、
+[servo_sil.c](servo_sil.c) 中的 `example_servo_reference` 设定实验时长 6.001 s，
+目标位置 1 rad，最大速度 2 rad/s、加速度 4 rad/s²、
 电流限幅 ±3 A；1.5 s 加入 +0.03 Nm 阻力，2 s 在控制边界采用完整参数
 revision 2。到位由量化位置误差 ≤0.005 rad、速度 ≤0.02 rad/s 连续保持
 20 ms 确认；轨迹完成本身不表示到位。
@@ -57,6 +60,15 @@ J=0.002 kg·m²、B=0.02 Nm/(rad/s)、12 V 母线。编码器每转 1,000,000
 限额、受控停止、授权过期、缺样和传感器失效；GoogleTest 执行实际生产 C
 与这些负例。电流不足不能虚构负载转矩；关闭反馈增益后，即使轨迹完成也
 不能通过到位。电流模式直接由量化 ADC 闭环，不把命令写进模型状态。
+
+[降额回归](../../../tests/apps/servo_axis/servo_axis_test.cpp)在 1.5 s 加载时同步限流。
+2 s 切换参数前，`nx_axis_stage_parameters` 尝试用新 PI 增益重建上一拍限幅后的电流。
+0.1 A 限额下，本模型的浮点重建误差超出容差。`example_servo_run` 返回
+`NX_ERROR_INVALID`，不改写调用者的报告。
+
+保留 0.1 A 并设 `parameters_at_us=0`，或改为 0.125 A 并在 2 s 切至 revision 2，
+都能完成实验。两个反例都要求记录完整、有样本触及限幅、到位和跟踪判据均失败，
+且模型真实终点与 1 rad 的偏差超过 0.05 rad。实验执行成功不代表电流足以持载。
 
 受控停止关闭命令准入并继续零速调节。默认 `HOLD_ZERO_VELOCITY` 保持软件
 速度 PI 工作，不能证明位置保持、制动或机械支撑；`INHIBIT_AFTER_DWELL`

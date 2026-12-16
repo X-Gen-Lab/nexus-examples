@@ -10,6 +10,7 @@
 #define EXAMPLE_DUAL_PMSM_SIL_H
 
 #include "control.h"
+#include "nexus/control/axis.h"
 #include "plant.h"
 
 #ifdef __cplusplus
@@ -44,7 +45,7 @@ typedef struct {
     double rms_velocity_error_rad_s[2];
     double rms_current_error_a[2];
     float measured_position_rad[2];
-    mc_axis_state_t axis_state[2];
+    nx_axis_state_t axis_state[2];
     nx_result_t fault[2];
     uint32_t adopted_generation[2];
     uint64_t completed_cycles[2];

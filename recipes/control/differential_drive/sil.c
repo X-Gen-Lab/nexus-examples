@@ -14,8 +14,8 @@ static nx_result_t wheel_observation(nx_encoder_tracker_t* tracker,
                                      const example_drive_sensor_t* sensor,
                                      const example_drive_plant_config_t* config,
                                      uint32_t sequence, nx_time_us_t now,
-                                     const mc_axis_config_t* identity,
-                                     mc_axis_feedback_t* feedback) {
+                                     const nx_axis_config_t* identity,
+                                     nx_axis_feedback_t* feedback) {
     nx_encoder_estimate_t estimate;
     const float scale = (float)(2 * acos(-1.0) / config->counts_per_turn);
     const nx_result_t result = nx_encoder_tracker_step(
@@ -23,7 +23,7 @@ static nx_result_t wheel_observation(nx_encoder_tracker_t* tracker,
     if (result != NX_SUCCESS) {
         return result;
     }
-    const mc_axis_feedback_t next = {
+    const nx_axis_feedback_t next = {
         .clock_domain = identity->clock_domain,
         .epoch = identity->epoch,
         .sequence = sequence,
@@ -64,7 +64,7 @@ nx_result_t example_drive_run(const example_drive_experiment_t* experiment,
     example_drive_plant_t plants[2];
     example_drive_sensor_t sensors[2];
     nx_encoder_tracker_t trackers[2];
-    mc_axis_feedback_t feedback[2];
+    nx_axis_feedback_t feedback[2];
     example_drive_report_t result = {0};
     nx_result_t status = example_drive_initialize(&drive, &experiment->control);
     if (status != NX_SUCCESS) {
@@ -204,8 +204,8 @@ nx_result_t example_drive_run(const example_drive_experiment_t* experiment,
                         result.stop_reference_at[i] = now;
                     }
                 }
-                axes_complete = observation.axis[0].state == MC_AXIS_FAULT &&
-                                observation.axis[1].state == MC_AXIS_FAULT;
+                axes_complete = observation.axis[0].state == NX_AXIS_FAULT &&
+                                observation.axis[1].state == NX_AXIS_FAULT;
             }
             if (now >= experiment->evaluation_start_us &&
                 now < evaluation_end && now != experiment->drop_record_at_us) {

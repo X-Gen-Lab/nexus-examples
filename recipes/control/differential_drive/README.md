@@ -10,7 +10,7 @@
 ```mermaid
 flowchart LR
     Command[完整车体命令] --> Pair[成组接纳与共同轮速缩放]
-    Pair --> Axis[两个真实 轴控制器]
+    Pair --> Axis[两个独立 Axis 实例]
     Axis --> PI[两个真实电流 PI]
     PI --> Delay[输出限制与一周期装载延迟]
     Delay --> Plant[独立 DC 和机械模型]
@@ -43,9 +43,9 @@ Axis 的 `adopted_at` 只表示本地软件控制采用，电压计划仍通过�
 
 ## 教学配置及判据
 
-主程序采用半径 0.10 m、轮距 0.40 m、轮速上限 10 rad/s。这些都是软件教学值，
-不是 Nexus 的电机或安全默认值。上层 10 ms 更新完整目标，30 ms 命令年龄边界包含
-等号；失联后用仍有效的本地反馈和电流环执行预定减速，故障不自动重新运行。
+[main.c](main.c) 采用半径 0.10 m、轮距 0.40 m、轮速上限 10 rad/s。这些都是软件教学值，
+不提供电机或安全默认值。上层每 10 ms 更新完整目标，命令年龄达到 30 ms 即过期。
+失联后用仍有效的本地反馈和电流环执行预定减速，故障不自动重新运行。
 
 每轮固定一秒窗口的 1000 个有效 1 ms 记录，分别要求峰值误差不超过 0.2 rad/s、
 RMS 不超过 0.1 rad/s。缺样不填零，不改窗口，不将左右平均后掩盖单轮失败。
@@ -62,14 +62,16 @@ RMS 不超过 0.1 rad/s。缺样不填零，不改窗口，不将左右平均后
 
 ## 构建与软件验证
 
-使用本仓锁定的 Nexus 1.0.0 Source SDK 和[示例轴控制器](../motion/axis.h)。
-独立入口复用同一个 `firmware.cmake`，不复制另一套控制实现：
+先[导出锁定的 SDK](../README.md#从锁定源码导出-sdk)。[firmware.cmake](firmware.cmake)
+链接 `Nexus::AxisControl` 和 `Nexus::AlgorithmsPID`。`example_drive_initialize`
+分别创建左右轮的轴与电流 PI，`example_drive_enable` 要求两轮反馈同时通过检查。
 
 ```sh
-cmake -S recipes/control/differential_drive -B build/differential-drive \
-  -G Ninja -DNexus_DIR=/path/to/sdk/lib/cmake/Nexus
-cmake --build build/differential-drive --parallel 2
-ctest --test-dir build/differential-drive --output-on-failure --no-tests=error
+cmake -S recipes/control/differential_drive -B "$work/differential-drive" \
+  -G Ninja -DNexus_DIR="$prefix/lib/cmake/Nexus" \
+  -DNEXUS_EXPECTED_SOURCE_REVISION="$revision"
+cmake --build "$work/differential-drive" --parallel 2
+ctest --test-dir "$work/differential-drive" --output-on-failure --no-tests=error
 ```
 
 根 Native 工程的 GoogleTest 入口为 `differential_drive_google`，使用实际 C 源码及

@@ -7,6 +7,7 @@
  * \copyright       Copyright (c) 2026 Nexus Team
  */
 #include "cia402_motor.h"
+#include "nexus/control/drive.h"
 #include <float.h>
 #include <math.h>
 
@@ -144,7 +145,7 @@ example_cia402_motor_bind_velocity(example_cia402_motor_t* adapter,
                                    void* workspace, size_t bytes) {
     if (motor == NULL || profile == NULL || !profile->core.initialized)
         return NX_ERROR_INVALID;
-    if (motor->config.initial_mode != MC_AXIS_VELOCITY ||
+    if (motor->config.initial_mode != NX_AXIS_VELOCITY ||
         !supported_ramps(motor, &profile->core.config))
         return NX_ERROR_UNSUPPORTED;
     nx_result_t result = prepare(adapter, motor, node, transport, policy);
@@ -169,8 +170,8 @@ nx_result_t example_cia402_motor_bind_position(
     size_t bytes) {
     if (motor == NULL || profile == NULL || !profile->core.initialized)
         return NX_ERROR_INVALID;
-    const mc_axis_parameters_t* axis = &motor->config.axis_parameters;
-    if (motor->config.initial_mode != MC_AXIS_POSITION ||
+    const nx_axis_parameters_t* axis = &motor->config.axis_parameters;
+    if (motor->config.initial_mode != NX_AXIS_POSITION ||
         !supported_ramps(motor, &profile->core.config) ||
         !same_ramp((float)profile->config.profile_velocity *
                        profile->core.config.velocity_unit_rad_s,
@@ -201,7 +202,7 @@ static void withdraw(example_cia402_motor_t* adapter) {
     adapter->pending = false;
     adapter->stop_requested = true;
     if (adapter->motor->borrowed) {
-        (void)mc_drive_inhibit(&adapter->motor->references,
+        (void)nx_drive_inhibit(&adapter->motor->references,
                                adapter->fault == NX_SUCCESS ? NX_ERROR_CANCELLED
                                                             : adapter->fault);
         (void)example_motor_drive_stop(adapter->motor);
@@ -212,35 +213,35 @@ static void controlled_stop(example_cia402_motor_t* adapter) {
     adapter->pending = false;
     adapter->stop_requested = true;
     if (adapter->motor->borrowed &&
-        adapter->motor->axis.state != MC_AXIS_DISABLED &&
-        adapter->motor->axis.state != MC_AXIS_FAULT)
-        (void)mc_axis_request_stop(&adapter->motor->axis);
+        adapter->motor->axis.state != NX_AXIS_DISABLED &&
+        adapter->motor->axis.state != NX_AXIS_FAULT)
+        (void)nx_axis_request_stop(&adapter->motor->axis);
 }
 
 static nx_cia402_feedback_t feedback(example_cia402_motor_t* adapter,
                                      nx_time_us_t now, bool reset_permitted) {
     example_motor_drive_t* motor = adapter->motor;
-    const mc_drive_feedback_t* record = &motor->last_feedback;
+    const nx_drive_feedback_t* record = &motor->last_feedback;
     nx_power_stage_state_t stage = {0};
     nx_result_t queried = nx_power_stage_state(motor->port, &stage);
     bool valid = motor->have_feedback && record->mechanical.valid &&
                  record->mechanical.sampled_at <= now &&
                  now - record->mechanical.sampled_at <=
                      motor->config.axis.maximum_feedback_age_us;
-    bool running = motor->axis.state == MC_AXIS_RUNNING ||
-                   motor->axis.state == MC_AXIS_STOPPING ||
-                   motor->axis.state == MC_AXIS_HOLDING;
+    bool running = motor->axis.state == NX_AXIS_RUNNING ||
+                   motor->axis.state == NX_AXIS_STOPPING ||
+                   motor->axis.state == NX_AXIS_HOLDING;
     bool faulted =
-        motor->axis.state == MC_AXIS_FAULT || stage.fault != NX_SUCCESS ||
+        motor->axis.state == NX_AXIS_FAULT || stage.fault != NX_SUCCESS ||
         stage.quarantined || adapter->fault != NX_SUCCESS ||
         queried != NX_SUCCESS ||
         (motor->primary != NX_SUCCESS &&
          !(adapter->stop_requested && motor->primary == NX_ERROR_CANCELLED));
     int8_t mode = 0;
     if (record->command_sequence != 0U) {
-        if (motor->axis.command.mode == MC_AXIS_VELOCITY)
+        if (motor->axis.command.mode == NX_AXIS_VELOCITY)
             mode = NX_CIA402_PROFILE_VELOCITY;
-        else if (motor->axis.command.mode == MC_AXIS_POSITION)
+        else if (motor->axis.command.mode == NX_AXIS_POSITION)
             mode = NX_CIA402_PROFILE_POSITION;
     }
     adapter->adopted_command_sequence = record->command_sequence;
@@ -248,11 +249,11 @@ static nx_cia402_feedback_t feedback(example_cia402_motor_t* adapter,
         .velocity_rad_s = record->mechanical.velocity_rad_s,
         .mode = mode,
         .valid = valid,
-        .ready = valid && motor->axis.state != MC_AXIS_DISABLED && !faulted,
+        .ready = valid && motor->axis.state != NX_AXIS_DISABLED && !faulted,
         .voltage_enabled = motor->borrowed && stage.running,
         .operation_enabled = motor->borrowed && stage.running && running &&
                              record->command_sequence != 0U,
-        .quick_stopping = motor->axis.state == MC_AXIS_STOPPING,
+        .quick_stopping = motor->axis.state == NX_AXIS_STOPPING,
         .limited = motor->axis_output.requested_current_a !=
                    motor->axis_output.current_a,
         .fault = faulted,
@@ -289,7 +290,7 @@ static nx_cia402_feedback_t feedback(example_cia402_motor_t* adapter,
 }
 
 static nx_result_t stage_command(example_cia402_motor_t* adapter,
-                                 nx_time_us_t now, mc_axis_mode_t mode,
+                                 nx_time_us_t now, nx_axis_mode_t mode,
                                  float target, uint32_t generation) {
     example_motor_drive_t* motor = adapter->motor;
     /* A replacement supersedes an unadmitted candidate even when its own
@@ -311,15 +312,15 @@ static nx_result_t stage_command(example_cia402_motor_t* adapter,
             : motor->axis.accepted_sequence;
     if (previous == UINT32_MAX)
         return NX_ERROR_EXHAUSTED;
-    adapter->pending_command = (mc_axis_command_t){
+    adapter->pending_command = (nx_axis_command_t){
         .mode = mode,
         .clock_domain = motor->axis.config.clock_domain,
         .epoch = motor->axis.config.epoch,
         .sequence = previous + 1U,
         .received_at = adapter->received_at,
         .valid_until = expiry,
-        .position_rad = mode == MC_AXIS_POSITION ? target : 0.0F,
-        .velocity_rad_s = mode == MC_AXIS_VELOCITY ? target : 0.0F};
+        .position_rad = mode == NX_AXIS_POSITION ? target : 0.0F,
+        .velocity_rad_s = mode == NX_AXIS_VELOCITY ? target : 0.0F};
     adapter->pending_generation = generation;
     adapter->pending_axis_sequence = previous + 1U;
     adapter->pending = true;
@@ -352,7 +353,7 @@ static void velocity_request(example_cia402_motor_t* adapter, nx_time_us_t now,
             adapter->pending = false;
         } else {
             adapter->command_result =
-                stage_command(adapter, now, MC_AXIS_VELOCITY,
+                stage_command(adapter, now, NX_AXIS_VELOCITY,
                               action->velocity_rad_s, adapter->wire_generation);
         }
         adapter->handled_wire_generation = adapter->wire_generation;
@@ -372,7 +373,7 @@ static void position_request(example_cia402_motor_t* adapter, nx_time_us_t now,
                 adapter->position->core.controlword &&
             adapter->received_target == adapter->position->target_position;
         adapter->command_result =
-            receipt ? stage_command(adapter, now, MC_AXIS_POSITION,
+            receipt ? stage_command(adapter, now, NX_AXIS_POSITION,
                                     action->position_rad, action->generation)
                     : NX_ERROR_STATE;
         adapter->handled_wire_generation = adapter->wire_generation;
@@ -431,7 +432,7 @@ nx_result_t example_cia402_motor_step(example_cia402_motor_t* adapter,
         adapter->command_result = NX_ERROR_TIMEOUT;
         controlled_stop(adapter);
     }
-    const mc_drive_feedback_t* record = &adapter->motor->last_feedback;
+    const nx_drive_feedback_t* record = &adapter->motor->last_feedback;
     nx_cia402_feedback_t actual = feedback(adapter, now, reset_permitted);
     if (!adapter->motor->have_feedback && !actual.fault)
         return NX_ERROR_BUSY;

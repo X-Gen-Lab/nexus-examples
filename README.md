@@ -8,15 +8,17 @@
 
 | 你要完成什么 | 入口 |
 | --- | --- |
-| 创建自己的最小 Native 应用 | [平台首次运行教程](https://github.com/X-Gen-Lab/nexus/blob/7272b6424a691dee536e834f862576bc164587f7/docs/tutorials/first-native.md) |
-| 创建自己的 F407 工程 | [平台首次构建教程](https://github.com/X-Gen-Lab/nexus/blob/7272b6424a691dee536e834f862576bc164587f7/docs/tutorials/first-f407.md) |
+| 创建自己的最小 Native 应用 | [平台首次运行教程](https://github.com/X-Gen-Lab/nexus/blob/2638e2576d0c3603b5ba3ac38fd5d8aeae31e6c9/docs/tutorials/first-native.md) |
+| 创建自己的 F407 工程 | [平台首次构建教程](https://github.com/X-Gen-Lab/nexus/blob/2638e2576d0c3603b5ba3ac38fd5d8aeae31e6c9/docs/tutorials/first-f407.md) |
 | 用同一程序读取 STM32 和 GD32 上的 EEPROM | [跨厂商 AT24C02 示例](recipes/storage/at24c02/README.md) |
+| 用锁定的 SDK 运行双 PMSM、差速、伺服或升降模型，链接 F407 电驱镜像 | [控制配方与冷构建](recipes/control/README.md#从锁定源码导出-sdk) |
 | 选择应用组合、模板或软件参考 | [应用与起始工程](docs/examples.md) |
 | 编译或维护本仓库全部示例 | [下面的维护准备](#维护本仓库)与[构建指南](docs/build.md) |
 | 核对板卡、接线和验证范围 | [板卡说明](docs/boards.md)、[验证说明](docs/validation.md) |
 
 最小工程教程使用自己的 TOML 选择依赖，无须先准备完整示例维护图。教程中的平台
-与模板分别固定提交；切换所选 SDK 时使用对应源码中的教程和接口。
+与模板分别固定提交。切换 SDK 时使用对应源码中的教程和接口。候选提交尚未推送时，
+请先准备本地 Git 对象，在锁定的 `external/nexus/docs/tutorials/` 中阅读对应文件。
 
 ## 目录与职责
 

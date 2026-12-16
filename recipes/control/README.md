@@ -4,11 +4,8 @@
 
 ## 电驱与机器人参考
 
-[示例控制代码](motion/)由本仓维护。位置、速度与电流目标共用 `motion_axis`，
-它只从 SDK 选择 `Nexus::AlgorithmsMotion`。PMSM 路径另外链接 `motion_drive`，
-分别在相电流或单电阻入口选择采样实现。调用者持有参数、状态、参考和反馈队列。
-这些控制类型使用 `mc_` 前缀，适用范围限于本仓示例。来源与许可见
-[NOTICE](../../NOTICE.md)。Nexus 提供公共算法、PowerStage 和所选设备的实现。
+平台 SDK 维护控制算法。本仓维护应用参数、有限授权、队列存储、执行顺序、
+功率级适配和独立模型。先选要观察的行为，再按下方步骤导出 SDK，进入对应配方。
 
 | 入口 | 实际组合 | 软件边界 |
 | --- | --- | --- |
@@ -20,7 +17,73 @@
 
 四个 Native 模型入口中的电机数值均由各自示例显式给定，不是平台调参默认。
 独立模型只建立选定软件合同；这些参考均未完成实板、机械安全或实时性能验收。
-各目录 README 提供独立构建与精确测试入口，公共机制继续链接平台组件。
+
+## 从锁定源码导出 SDK
+
+从含完整配方和 `tests/support` 的示例仓根目录开始。在 Linux 上按
+[维护准备](../../README.md#维护本仓库)准备锁定的子模块、工具和 Native 依赖，
+激活虚拟环境。若候选提交尚未推送，先取得含所锁 Git 对象的本地检出。
+源码不齐或锁验证失败时应停止，不能改用同版本的其他提交。链接 F407 前还需按
+[构建指南](../../docs/build.md#完整本地-ci--complete-local-ci)准备 Arm GNU 工具链。
+
+以下命令在新的临时目录导出供四个 Native 模型和 F407 裸机共用的 Source SDK。
+`verify_sdk.py` 核对[依赖锁](../../dependencies/nexus.lock.json)、Gitlink、干净的
+SDK 提交与树。已完成依赖准备时，打包、校验和构建均可离线执行。
+
+```sh
+set -eu
+python scripts/verify_sdk.py
+revision=$(python -c 'import json; print(json.load(open("dependencies/nexus.lock.json"))["commit"])')
+work=$(mktemp -d)
+prefix="$work/sdk"
+sdk="$prefix/share/nexus/src"
+python -B external/nexus/cmake/package/package_source_sdk.py \
+  --source "$PWD/external/nexus" --output "$prefix" \
+  --package stm32f4 --backend baremetal --host-support
+python -B "$sdk/cmake/package/package_source_sdk.py" --verify "$sdk"
+```
+
+在同一个 shell 中运行目标配方的构建命令。每个配方独占 `$work` 下的一个目录。
+如选 [CiA402 电驱](../network/cia402_motor/README.md)或双轴配方的附加 GoogleTest，
+导出时增加 `--component cia402`。选择 RTT 时增加 `--component rtt`。切换选择时
+重新创建 `work` 和整个前缀。构建完成后重跑上面的 `--verify` 命令，保留对应版本、
+工具、测试日志或镜像报告。已经取得匹配的完整安装包时，可把 `prefix` 指向它，
+重新设置 `sdk` 并校验，跳过打包。
+
+## 从示例内核迁移
+
+[NOTICE](../../NOTICE.md) 保留迁移前内核的来源与许可。迁移应用时删除旧源码和
+包含路径，使用 `nexus/control/` 下的公开头及 `nx_` 接口，重新编译所有 C/C++ 调用者。
+旧对象文件、结构体字节和排队中的命令不能跨版本复用。各配方调用
+`find_package(Nexus 1.0.0 EXACT CONFIG REQUIRED)` 和 `nexus_add_platform`，
+再由本地 `firmware.cmake` 选择下表中的目标。
+
+| 公开头 | CMake 目标 | 如何选择 |
+| --- | --- | --- |
+| `axis.h` | `Nexus::AxisControl` | 五个配方都执行轴控制，轨迹由 `Nexus::AlgorithmsMotion` 提供 |
+| `motor.h` | `Nexus::MotorControl` | 可独立使用。电驱通过 `Nexus::DriveControl` 传递链接 |
+| `current.h` | `Nexus::CurrentControl` | 相电流换算或两次 DC 分流测量重构 |
+| `drive.h` | `Nexus::DriveControl` | 快环计算、参考与反馈交接。执行外环还需显式链接 Axis |
+| `modulation.h` | `Nexus::ModulationPhase` 或 `Nexus::ModulationBus` | 相分流选前者，单母线分流选后者。通用 `Nexus::ModulationControl` 同时包含两个规划器，固定拓扑配方不选它 |
+
+逐字段检查参数。C11 使用指定初始化器，C++17 从清零的对象按字段赋值。
+旧聚合初始化器在以下位置缺少字段，直接按位置复制会把后续值移到错误的成员。
+
+- 在 `nx_axis_parameters_t.velocity_ki` 后设置 `tracking_rate_per_s`，单位为 1/s。
+  这里填 0，`nx_axis_step` 已接收本周期完整电流限额。若另有下游限幅且需要
+  回算，配置经验证的增益，再把最近决策的序号、下游接纳值和同一 `dt_s` 交给
+  `nx_axis_track_current`。下一步或暂存新参数前最多调用一次，不能用实测绕组
+  电流代替接纳值，也不能把滞后的反馈用于新的决策。
+- 在 `nx_motor_config_t.maximum_modulation` 后设置 `minimum_duty`，取值为
+  `[0, 0.5)`。本配方填 0，走电压决策和联合规划。固定占空比入口 `nx_motor_step`
+  使用该留白，电压入口 `nx_motor_voltage_step` 将窗口约束交给规划器。
+
+每轴独立提供配置、历史和所需的交接存储。先用 `nx_axis_initialize` 建立
+DISABLED 状态，再用同一时钟域和 epoch 的新鲜反馈调用 `nx_axis_enable`。
+`nx_axis_accept` 保留原始接收时间、递增序号和有限期限。`nx_axis_step`
+用连续反馈推进，时间戳以 µs 计，`dt_s` 以秒计。参数按完整 revision 切换。
+使能、命令接纳和软件采用均不授予硬件激励权限。电驱的实际启动、失败和借用
+退出顺序见[单轴配方](motor_drive/README.md#授权与退出)。
 
 ## 显式触摸校准
 

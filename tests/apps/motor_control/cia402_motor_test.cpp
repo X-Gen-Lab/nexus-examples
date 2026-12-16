@@ -186,7 +186,7 @@ class CiaMotor : public testing::Test {
         auto config = example_motor_drive_reference();
         config.commissioned = true;
         config.run_duration_us = 1000000;
-        config.initial_mode = pp ? MC_AXIS_POSITION : MC_AXIS_VELOCITY;
+        config.initial_mode = pp ? NX_AXIS_POSITION : NX_AXIS_VELOCITY;
         config.axis_parameters.velocity_limit_rad_s = 10;
         config.axis_parameters.acceleration_rad_s2 = 20;
         ASSERT_EQ(example_motor_drive_initialize(&motor, &stage.port, &config),
@@ -272,6 +272,7 @@ class CiaMotor : public testing::Test {
         wire.now = sample.observed_at;
         cycle_start += 1000;
         if (status != NX_SUCCESS) {
+            stage.facts.running = false;
             stage.fault = status;
             return status;
         }
@@ -310,6 +311,15 @@ class CiaMotor : public testing::Test {
         ASSERT_EQ(step(), NX_SUCCESS);
         EXPECT_EQ(pp ? position.core.state : velocity.core.state,
                   NX_CIA402_OPERATION_ENABLED);
+    }
+    void reject_plan_before_task() {
+        initialize();
+        ASSERT_EQ(bind(), NX_SUCCESS);
+        enable();
+        ++stage.applied.sequence;
+        ASSERT_EQ(fast_cycle(), NX_ERROR_STATE);
+        ASSERT_EQ(stage.fault, NX_ERROR_STATE);
+        ASSERT_TRUE(motor.borrowed);
     }
     void TearDown() override {
         if (adapter.initialized) {
@@ -449,13 +459,16 @@ TEST_F(CiaMotor, ExpiredReplacementDoesNotAdmitAnOlderBusyCandidate) {
     ASSERT_EQ(fast_cycle(), NX_SUCCESS);
     auto parameters = motor.axis.parameters;
     ++parameters.revision;
-    ASSERT_EQ(mc_axis_stage_parameters(&motor.axis, &parameters), NX_SUCCESS);
+    ASSERT_EQ(nx_axis_stage_parameters(&motor.axis, &parameters), NX_SUCCESS);
+    EXPECT_EQ(motor.axis_output.parameters_revision,
+              motor.config.axis_parameters.revision);
     target(15, 100);
     ASSERT_EQ(step(false), NX_SUCCESS);
     EXPECT_EQ(adapter.command_result, NX_ERROR_BUSY);
     EXPECT_TRUE(adapter.pending);
     const auto sequence = motor.axis.accepted_sequence;
     ASSERT_EQ(fast_cycle(), NX_SUCCESS);
+    EXPECT_EQ(motor.axis_output.parameters_revision, parameters.revision);
     target(15, 200, wire.now - 11000);
     ASSERT_EQ(step(false), NX_SUCCESS);
     EXPECT_EQ(adapter.command_result, NX_ERROR_TIMEOUT);
@@ -496,6 +509,24 @@ TEST_F(CiaMotor, FailedDrainRetainsBothLoansUntilExplicitRetryJoins) {
     EXPECT_FALSE(motor.borrowed);
     EXPECT_EQ(node.state, nullptr);
     EXPECT_EQ(wire.pending, nullptr);
+}
+TEST_F(CiaMotor, DirectStopPreservesEarlierRejectedCallback) {
+    ASSERT_NO_FATAL_FAILURE(reject_plan_before_task());
+    /* Join immediately, before Task can observe the failed callback. */
+    ASSERT_EQ(example_cia402_motor_stop(&adapter), NX_SUCCESS);
+    EXPECT_FALSE(motor.borrowed);
+    EXPECT_EQ(motor.primary, NX_ERROR_STATE);
+}
+TEST_F(CiaMotor, RetryStopPreservesEarlierRejectedCallback) {
+    ASSERT_NO_FATAL_FAILURE(reject_plan_before_task());
+    stage.drain = false;
+    EXPECT_EQ(example_cia402_motor_stop(&adapter), NX_ERROR_BUSY);
+    ASSERT_TRUE(motor.borrowed);
+    EXPECT_EQ(nx_request_state(&motor.session.base), NX_REQUEST_QUARANTINED);
+    stage.drain = true;
+    ASSERT_EQ(example_cia402_motor_stop(&adapter), NX_SUCCESS);
+    EXPECT_FALSE(motor.borrowed);
+    EXPECT_EQ(motor.primary, NX_ERROR_STATE);
 }
 TEST_F(CiaMotor, PositionHardwareFaultDoesNotWaitForAnotherMotionSample) {
     initialize(true);
@@ -570,7 +601,7 @@ TEST_F(CiaMotor, PositionAuthorityExpiresWithoutWaitingForANewSample) {
     wire.now = adapter.policy.authority_until;
     EXPECT_EQ(step(false), NX_ERROR_BUSY);
     EXPECT_TRUE(adapter.stop_requested);
-    EXPECT_EQ(motor.axis.state, MC_AXIS_STOPPING);
+    EXPECT_EQ(motor.axis.state, NX_AXIS_STOPPING);
 }
 TEST_F(CiaMotor, PositionNmtStopDoesNotWaitForAnotherMotionSample) {
     initialize(true);
@@ -579,7 +610,7 @@ TEST_F(CiaMotor, PositionNmtStopDoesNotWaitForAnotherMotionSample) {
     wire.push(0, {2, 18});
     EXPECT_EQ(step(false), NX_ERROR_BUSY);
     EXPECT_TRUE(adapter.stop_requested);
-    EXPECT_EQ(motor.axis.state, MC_AXIS_STOPPING);
+    EXPECT_EQ(motor.axis.state, NX_AXIS_STOPPING);
 }
 TEST_F(CiaMotor, PositionHaltDoesNotWaitForAnotherMotionSample) {
     initialize(true);
@@ -588,7 +619,7 @@ TEST_F(CiaMotor, PositionHaltDoesNotWaitForAnotherMotionSample) {
     target(0x10f, 0);
     EXPECT_EQ(step(false), NX_ERROR_BUSY);
     EXPECT_TRUE(adapter.stop_requested);
-    EXPECT_EQ(motor.axis.state, MC_AXIS_STOPPING);
+    EXPECT_EQ(motor.axis.state, NX_AXIS_STOPPING);
 }
 TEST_F(CiaMotor, NmtInTheSameBatchInvalidatesTheEarlierMotionReceipt) {
     initialize();

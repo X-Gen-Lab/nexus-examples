@@ -28,7 +28,9 @@ struct Stage {
     nx_power_stage_session_t* active = nullptr;
     size_t calls = 0;
     bool refuse_stop = false;
+    nx_request_state_t on_service = NX_REQUEST_ACTIVE;
     nx_result_t result = NX_SUCCESS;
+    nx_result_t state_result = NX_SUCCESS;
     nx_power_stage_state_t facts = [] {
         nx_power_stage_state_t selected{};
         selected.clock_epoch = 9;
@@ -37,11 +39,14 @@ struct Stage {
         selected.trigger_ticks = 800;
         selected.minimum_duty_ticks = 50;
         selected.maximum_duty_ticks = 700;
-        selected.scan_span_us = 3;
+        selected.scan_span_us = 4;
+        selected.capture_begin_ticks = 727;
+        selected.capture_end_ticks = 1000;
+        selected.rearm_ticks = 4;
         selected.deadtime_ticks = 1;
         selected.settling_ticks = 25;
-        selected.aperture_ticks = 3;
-        selected.conversion_ticks = 3;
+        selected.aperture_ticks = 4;
+        selected.conversion_ticks = 4;
         selected.irq_ticks = 20;
         selected.compute_ticks = 100;
         selected.commit_before_ticks = 990;
@@ -60,11 +65,28 @@ struct Stage {
         const auto status = nx_request_admit(&session->base, NX_REQUEST_ACTIVE);
         if (status == NX_SUCCESS) {
             self.active = session;
+            self.facts.running = true;
         }
         return status;
     }
     static nx_result_t service(void* context) {
-        ++static_cast<Stage*>(context)->calls;
+        auto& self = *static_cast<Stage*>(context);
+        ++self.calls;
+        if (self.on_service == NX_REQUEST_SETTLED) {
+            auto* ended = self.active;
+            self.active = nullptr;
+            self.facts.running = false;
+            nx_request_settle(&ended->base, self.result, 0);
+            return NX_SUCCESS;
+        }
+        if (self.on_service != NX_REQUEST_ACTIVE &&
+            nx_request_state(&self.active->base) == NX_REQUEST_ACTIVE) {
+            EXPECT_EQ(
+                nx_request_transition(&self.active->base, self.on_service),
+                NX_SUCCESS);
+            self.facts.quarantined = self.on_service == NX_REQUEST_QUARANTINED;
+            self.facts.running = false;
+        }
         return NX_ERROR_BUSY;
     }
     static nx_result_t stop(void* context) {
@@ -81,13 +103,19 @@ struct Stage {
         if (self.active != nullptr) {
             auto* ended = self.active;
             self.active = nullptr;
+            self.facts.running = false;
+            self.facts.quarantined = false;
             nx_request_settle(&ended->base, self.result, 0);
         }
         return NX_SUCCESS;
     }
     static nx_result_t state(const void* context,
                              nx_power_stage_state_t* state) {
-        *state = static_cast<const Stage*>(context)->facts;
+        const auto& self = *static_cast<const Stage*>(context);
+        if (self.state_result != NX_SUCCESS) {
+            return self.state_result;
+        }
+        *state = self.facts;
         return NX_SUCCESS;
     }
 };
@@ -96,8 +124,6 @@ const nx_power_stage_ops_t operations = {Stage::start, Stage::service,
 
 example_motor_drive_config_t configuration() {
     auto config = example_motor_drive_reference();
-    config.motor = {7, 1,   0, 1000, 1100, 100, 1100, 0,  2,    100,
-                    2, 100, 3, 5,    0.2F, 12,  10,   30, 0.9F, 100};
     for (size_t i = 0; i < 3; ++i) {
         config.current_zero_code[i] = 2048;
         config.current_a_per_code[i] = 0.01F;
@@ -112,8 +138,8 @@ example_motor_drive_config_t configuration() {
     return config;
 }
 
-mc_motor_sample_t initial_sample(const mc_motor_config_t& config) {
-    mc_motor_sample_t sample{};
+nx_motor_sample_t initial_sample(const nx_motor_config_t& config) {
+    nx_motor_sample_t sample{};
     sample.valid = true;
     sample.clock_domain = config.clock_domain;
     sample.clock_epoch = config.clock_epoch;
@@ -130,16 +156,16 @@ TEST(MotorVoltage, TrackingOverflowKeepsPublishedPlanAndClosesAdmission) {
     config.clock_epoch = 9U;
     config.nominal_period_us = config.maximum_gap_us = 100000U;
     config.anti_windup_per_s = std::numeric_limits<float>::max();
-    mc_motor_t motor{};
-    ASSERT_EQ(mc_motor_initialize(&motor, &config), NX_SUCCESS);
+    nx_motor_t motor{};
+    ASSERT_EQ(nx_motor_initialize(&motor, &config), NX_SUCCESS);
     const auto sample = initial_sample(config);
-    const mc_motor_reference_t reference{0.0F, 0.0F, 5000U};
-    mc_motor_voltage_t plan{};
-    ASSERT_EQ(mc_motor_voltage_step(&motor, &sample, &reference, &plan),
+    const nx_motor_reference_t reference{0.0F, 0.0F, 5000U};
+    nx_motor_voltage_t plan{};
+    ASSERT_EQ(nx_motor_voltage_step(&motor, &sample, &reference, &plan),
               NX_SUCCESS);
     ASSERT_TRUE(motor.track_pending);
     const auto previous = motor;
-    EXPECT_EQ(mc_motor_track_voltage(&motor, sample.sequence, {11.0F, 0.0F}),
+    EXPECT_EQ(nx_motor_track_voltage(&motor, sample.sequence, {11.0F, 0.0F}),
               NX_ERROR_EXHAUSTED);
     EXPECT_EQ(motor.fault, NX_ERROR_EXHAUSTED);
     EXPECT_FALSE(motor.track_pending);
@@ -147,7 +173,7 @@ TEST(MotorVoltage, TrackingOverflowKeepsPublishedPlanAndClosesAdmission) {
     EXPECT_EQ(motor.integral_q_v, previous.integral_q_v);
     EXPECT_EQ(motor.last_planned_voltage.d, previous.last_planned_voltage.d);
     EXPECT_EQ(motor.last_planned_voltage.q, previous.last_planned_voltage.q);
-    EXPECT_EQ(mc_motor_track_voltage(&motor, sample.sequence, {}),
+    EXPECT_EQ(nx_motor_track_voltage(&motor, sample.sequence, {}),
               NX_ERROR_STATE);
 }
 
@@ -155,12 +181,12 @@ TEST(MotorVoltage, InvalidPlanRetainsIntegralsHistoryAndLastOutput) {
     auto config = example_motor_drive_reference().motor;
     config.clock_epoch = 9U;
     config.kp_d = std::numeric_limits<float>::max();
-    mc_motor_t motor{};
-    ASSERT_EQ(mc_motor_initialize(&motor, &config), NX_SUCCESS);
+    nx_motor_t motor{};
+    ASSERT_EQ(nx_motor_initialize(&motor, &config), NX_SUCCESS);
     auto sample = initial_sample(config);
-    mc_motor_reference_t reference{0.0F, 1.0F, 5000U};
-    mc_motor_voltage_t plan{};
-    ASSERT_EQ(mc_motor_voltage_step(&motor, &sample, &reference, &plan),
+    nx_motor_reference_t reference{0.0F, 1.0F, 5000U};
+    nx_motor_voltage_t plan{};
+    ASSERT_EQ(nx_motor_voltage_step(&motor, &sample, &reference, &plan),
               NX_SUCCESS);
     ASSERT_NE(motor.integral_q_v, 0.0F);
     const auto previous = motor;
@@ -171,7 +197,7 @@ TEST(MotorVoltage, InvalidPlanRetainsIntegralsHistoryAndLastOutput) {
     sample.apply_time_us = 1900U;
     ++sample.sequence;
     reference.id_a = 2.0F;
-    EXPECT_EQ(mc_motor_voltage_step(&motor, &sample, &reference, &plan),
+    EXPECT_EQ(nx_motor_voltage_step(&motor, &sample, &reference, &plan),
               NX_ERROR_EXHAUSTED);
     EXPECT_EQ(motor.fault, NX_ERROR_EXHAUSTED);
     EXPECT_FALSE(motor.track_pending);
@@ -207,7 +233,7 @@ class MotorDrive : public testing::Test {
         result.observed_at = 1804;
         result.angle_at = 1803;
         result.planned_apply_at = 2000;
-        result.scan_span_us = 3;
+        result.scan_span_us = 4;
         result.trigger_ticks = 800;
         return result;
     }();
@@ -220,7 +246,9 @@ class MotorDrive : public testing::Test {
         const auto status =
             stage.active->compute(stage.active->context, &sample, plan);
         if (status != NX_SUCCESS) {
-            stage.result = status;
+            /* Like the ADC IRQ, inhibit and expose the failure to Task. */
+            stage.facts.running = false;
+            stage.facts.fault = stage.result = status;
         }
         if (status == NX_SUCCESS && drive.borrowed) {
             const auto progress =
@@ -231,6 +259,115 @@ class MotorDrive : public testing::Test {
         }
         return status;
     }
+    void advance(const nx_power_stage_plan_t& adopted) {
+        ++sample.sequence;
+        sample.plan_sequence = adopted.sequence;
+        sample.trigger_ticks = adopted.trigger_ticks;
+        sample.current_phase_mask = adopted.current_phase_mask;
+        sample.current_count = 0;
+        for (auto mask = sample.current_phase_mask; mask != 0; mask >>= 1) {
+            sample.current_count += mask & 1U;
+        }
+        sample.sample_at = sample.planned_apply_at + sample.trigger_ticks;
+        sample.observed_at = sample.sample_at + sample.scan_span_us;
+        sample.angle_at = sample.encoder_valid ? sample.observed_at - 1U : 0U;
+        sample.planned_apply_at += stage.facts.period_ticks;
+    }
+    void rejected_capture() {
+        auto plan = duty_plan(1, 2, 3);
+        const auto before = plan;
+        const auto consumed = drive.references.consumed;
+        const auto feedback = drive.feedback.produced;
+        const auto sequence = drive.context.expected_sequence;
+        const auto result = callback(&plan);
+        EXPECT_NE(result, NX_SUCCESS);
+        EXPECT_EQ(std::memcmp(&before, &plan, sizeof(plan)), 0);
+        EXPECT_EQ(drive.references.consumed, consumed);
+        EXPECT_EQ(drive.feedback.produced, feedback);
+        EXPECT_EQ(drive.context.expected_sequence, sequence);
+        EXPECT_EQ(example_motor_drive_stop(&drive), result);
+        EXPECT_FALSE(drive.borrowed);
+    }
+    void inhibited_capture() {
+        ASSERT_EQ(nx_drive_inhibit(&drive.references, NX_ERROR_CANCELLED),
+                  NX_SUCCESS);
+        const auto anchor = drive.context.cycle_start;
+        const auto sequence = drive.context.expected_sequence;
+        const auto feedback = drive.feedback.produced;
+        const auto consumed = drive.references.consumed;
+        auto plan = duty_plan(11, 22, 33);
+        const auto before = plan;
+        EXPECT_EQ(callback(&plan), NX_ERROR_CANCELLED);
+        EXPECT_EQ(std::memcmp(&before, &plan, sizeof(plan)), 0);
+        EXPECT_EQ(drive.context.cycle_start, anchor);
+        EXPECT_EQ(drive.context.expected_sequence, sequence);
+        EXPECT_EQ(drive.references.consumed, consumed);
+        EXPECT_EQ(drive.feedback.produced, feedback);
+        EXPECT_EQ(example_motor_drive_stop(&drive), NX_ERROR_CANCELLED);
+        EXPECT_FALSE(drive.borrowed);
+    }
+    void center(uint32_t maximum = 300U) {
+        auto& facts = stage.facts;
+        facts.center_aligned = true;
+        facts.minimum_duty_ticks = 25;
+        facts.maximum_duty_ticks = maximum;
+        facts.trigger_ticks = 700;
+        facts.capture_begin_ticks = 523;
+        facts.capture_end_ticks = 825;
+        facts.scan_span_us = facts.aperture_ticks = facts.conversion_ticks = 2;
+        facts.current_count = 2;
+        facts.current_phase_mask = 3;
+        sample.trigger_ticks = 700;
+        sample.current_count = 2;
+        sample.current_phase_mask = 3;
+        sample.sample_at = 1700;
+        sample.observed_at = sample.angle_at = 1702;
+        sample.scan_span_us = 2;
+        auto config = configuration();
+        config.topology = NX_MODULATION_TWO_SHUNT;
+        config.phase_samples = 2;
+        config.iq_a = 3;
+        config.motor.kp_q = 30;
+        ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
+                  NX_SUCCESS);
+    }
+    void queued_feedback() {
+        auto config = configuration();
+        config.run_duration_us = 30000;
+        ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
+                  NX_SUCCESS);
+        ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+        ASSERT_EQ(cycles(6), NX_SUCCESS);
+        ASSERT_EQ(drive.axis_output.state, NX_AXIS_RUNNING);
+        nx_power_stage_plan_t plan{};
+        ASSERT_EQ(stage.active->compute(stage.active->context, &sample, &plan),
+                  NX_SUCCESS);
+        ASSERT_NE(drive.feedback.produced, drive.feedback.consumed);
+    }
+    void closed_admission() {
+        const auto now = sample.observed_at;
+        nx_axis_command_t command{};
+        command.mode = NX_AXIS_CURRENT;
+        command.clock_domain = 1;
+        command.epoch = 9;
+        command.sequence = 2;
+        command.received_at = now;
+        command.valid_until = now + 10000;
+        command.current_a = 0.5F;
+        EXPECT_NE(example_motor_drive_accept(&drive, &command, now),
+                  NX_SUCCESS);
+        EXPECT_FALSE(drive.axis.command_pending);
+        example_motor_drive_limits_t limits{};
+        limits.current = {-1, 1};
+        limits.sampled_at = now;
+        limits.valid_until = command.valid_until;
+        limits.clock_domain = 1;
+        limits.epoch = 9;
+        limits.revision = 1;
+        EXPECT_NE(example_motor_drive_set_limits(&drive, &limits, now),
+                  NX_SUCCESS);
+        EXPECT_FALSE(drive.limits_active);
+    }
     nx_result_t cycles(unsigned count) {
         nx_power_stage_plan_t plan{};
         for (unsigned i = 0; i < count; ++i) {
@@ -238,16 +375,462 @@ class MotorDrive : public testing::Test {
             if (result != NX_SUCCESS) {
                 return result;
             }
-            ++sample.sequence;
-            ++sample.plan_sequence;
-            sample.sample_at += 1000;
-            sample.observed_at += 1000;
-            sample.angle_at += 1000;
-            sample.planned_apply_at += 1000;
+            advance(plan);
         }
         return NX_SUCCESS;
     }
 };
+
+TEST_F(MotorDrive, FailedStateReadCannotReuseTheLastRunningSnapshot) {
+    queued_feedback();
+    const auto consumed = drive.feedback.consumed;
+    const auto generation = drive.reference_generation;
+    stage.state_result = NX_ERROR_IO;
+    closed_admission();
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at),
+              NX_ERROR_IO);
+    EXPECT_EQ(drive.feedback.consumed, consumed);
+    EXPECT_EQ(drive.reference_generation, generation);
+    EXPECT_EQ(drive.primary, NX_ERROR_IO);
+    EXPECT_FALSE(drive.borrowed);
+}
+
+TEST_F(MotorDrive, PublishedInhibitPreventsTheFirstBootstrapPlan) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    inhibited_capture();
+}
+
+TEST_F(MotorDrive, PublishedInhibitPrecedesLaterMalformedCapture) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_EQ(cycles(1), NX_SUCCESS);
+    ++sample.clock_epoch;
+    inhibited_capture();
+}
+
+TEST_F(MotorDrive, FirstCaptureCannotBootstrapFromTwoMatchingNonzeroNumbers) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    sample.plan_sequence = sample.sequence = 1;
+    rejected_capture();
+}
+
+TEST_F(MotorDrive, FirstPostAnchorCaptureCannotSkipBothSequenceNumbers) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_EQ(cycles(1), NX_SUCCESS);
+    ++sample.sequence;
+    ++sample.plan_sequence;
+    rejected_capture();
+}
+
+TEST_F(MotorDrive, FirstPostAnchorCaptureCannotReplayBothSequenceNumbers) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_EQ(cycles(1), NX_SUCCESS);
+    sample.plan_sequence = sample.sequence = 0;
+    rejected_capture();
+}
+
+TEST_F(MotorDrive, MonotoneAngleDoesNotRescueAStaleFirstControlCapture) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_EQ(cycles(1), NX_SUCCESS);
+    sample.sample_at = 1800;
+    sample.angle_at = 1805;
+    sample.observed_at = 1806;
+    sample.planned_apply_at = 2000;
+    rejected_capture();
+}
+
+TEST_F(MotorDrive, EpochHighBitsArePartOfTheAcquisitionIdentity) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_EQ(cycles(1), NX_SUCCESS);
+    sample.clock_epoch += UINT64_C(1) << 32;
+    rejected_capture();
+}
+
+TEST_F(MotorDrive, NextCaptureMustIdentifyThePreviouslyAdoptedTrigger) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_EQ(cycles(2), NX_SUCCESS);
+    ++sample.trigger_ticks;
+    rejected_capture();
+}
+
+TEST_F(MotorDrive, ValidTwoPhaseMaskCannotReplaceThePreviouslyAdoptedPair) {
+    auto config = configuration();
+    config.phase_samples = 2;
+    ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
+              NX_SUCCESS);
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_EQ(cycles(3), NX_SUCCESS);
+    ASSERT_EQ(sample.current_count, 2U);
+    sample.current_phase_mask = sample.current_phase_mask == 3U ? 5U : 3U;
+    rejected_capture();
+}
+
+TEST_F(MotorDrive, EqualityAtCommitAfterScanIrqComputeAndGuardIsTooLate) {
+    stage.facts.commit_before_ticks = 800 + 4 + 20 + 100 + 4;
+    EXPECT_NE(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    EXPECT_EQ(stage.calls, 0U);
+    EXPECT_EQ(stage.active, nullptr);
+    ++stage.facts.commit_before_ticks;
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    EXPECT_EQ(cycles(3), NX_SUCCESS);
+    EXPECT_EQ(example_motor_drive_stop(&drive), NX_SUCCESS);
+}
+
+TEST_F(MotorDrive, DisjointPhaseSlotCannotFallBackToAnUnqualifiedTrigger) {
+    stage.facts.trigger_ticks = 726;
+    EXPECT_NE(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    EXPECT_EQ(stage.calls, 0U);
+    EXPECT_EQ(stage.active, nullptr);
+}
+
+TEST_F(MotorDrive, CenterRoundsBothLimitsInwardThroughSaturatedModulation) {
+    center(299);
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    nx_power_stage_plan_t plan{};
+    for (unsigned i = 0; i < 6; ++i) {
+        ASSERT_EQ(callback(&plan), NX_SUCCESS);
+        EXPECT_GE(plan.trigger_ticks, 523U);
+        EXPECT_LE(plan.trigger_ticks, 822U);
+        for (size_t j = 0; j < 3; ++j) {
+            const auto width = plan.duty_ticks[j];
+            EXPECT_EQ(width % 2, 0U);
+            EXPECT_GE(width, 26U);
+            EXPECT_LE(width, 298U);
+            EXPECT_EQ(plan.start_ticks[j], 1000U - width / 2U);
+        }
+        advance(plan);
+    }
+    EXPECT_TRUE(drive.context.last_plan.limited);
+    EXPECT_EQ(example_motor_drive_stop(&drive), NX_SUCCESS);
+}
+
+TEST_F(MotorDrive, CenterRejectsAnEmptyEvenDutyRange) {
+    center(26);
+    EXPECT_NE(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    EXPECT_EQ(stage.calls, 0U);
+}
+
+TEST_F(MotorDrive, SharedAdcIrqBudgetAlreadyChargesPeerBeforeLocalGuard) {
+    center();
+    auto& facts = stage.facts;
+    facts.minimum_duty_ticks = 26;
+    facts.irq_ticks = 120;
+    facts.capture_begin_ticks = 623;
+    facts.commit_before_ticks = 990 - 100;
+    facts.trigger_ticks = 664;
+    EXPECT_NE(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    EXPECT_EQ(stage.calls, 0U);
+    facts.trigger_ticks = 663;
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    sample.trigger_ticks = 663;
+    sample.sample_at = 1663;
+    sample.observed_at = sample.angle_at = 1665;
+    ASSERT_EQ(cycles(3), NX_SUCCESS);
+    EXPECT_LE(sample.trigger_ticks, 663U);
+    EXPECT_EQ(example_motor_drive_stop(&drive), NX_SUCCESS);
+}
+
+TEST_F(MotorDrive, ActiveBusyStillConsumesFeedbackAndPublishesReferences) {
+    ASSERT_NO_FATAL_FAILURE(queued_feedback());
+    const auto generation = drive.reference_generation;
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at),
+              NX_ERROR_BUSY);
+    EXPECT_EQ(drive.feedback.consumed, drive.feedback.produced);
+    EXPECT_GT(drive.reference_generation, generation);
+    EXPECT_EQ(example_motor_drive_stop(&drive), NX_SUCCESS);
+}
+
+TEST_F(MotorDrive, BusyQuarantineCannotConsumeFeedbackOrAdmitNewWork) {
+    ASSERT_NO_FATAL_FAILURE(queued_feedback());
+    const auto generation = drive.reference_generation;
+    const auto consumed = drive.feedback.consumed;
+    stage.on_service = NX_REQUEST_QUARANTINED;
+    stage.result = NX_ERROR_IO;
+    stage.refuse_stop = true;
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at),
+              NX_ERROR_BUSY);
+    EXPECT_EQ(nx_request_state(&drive.session.base), NX_REQUEST_QUARANTINED);
+    EXPECT_TRUE(drive.borrowed);
+    ASSERT_EQ(stage.active, &drive.session);
+    EXPECT_EQ(stage.active->context, &drive.context);
+    EXPECT_EQ(drive.reference_generation, generation);
+    EXPECT_EQ(drive.feedback.consumed, consumed);
+    closed_admission();
+    stage.refuse_stop = false;
+    EXPECT_EQ(example_motor_drive_stop(&drive), NX_ERROR_IO);
+    EXPECT_FALSE(drive.borrowed);
+}
+
+TEST_F(MotorDrive, SettlementInsideServicePrecedesSlowLoopPublication) {
+    ASSERT_NO_FATAL_FAILURE(queued_feedback());
+    const auto generation = drive.reference_generation;
+    const auto consumed = drive.feedback.consumed;
+    stage.on_service = NX_REQUEST_SETTLED;
+    stage.result = NX_ERROR_TIMEOUT;
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at),
+              NX_ERROR_TIMEOUT);
+    EXPECT_EQ(drive.reference_generation, generation);
+    EXPECT_EQ(drive.feedback.consumed, consumed);
+    EXPECT_FALSE(drive.borrowed);
+    closed_admission();
+}
+
+TEST_F(MotorDrive, AnUnjoinedSettlementCannotAcceptEvenBeforeTaskStep) {
+    ASSERT_NO_FATAL_FAILURE(queued_feedback());
+    stage.result = NX_ERROR_TIMEOUT;
+    ASSERT_EQ(Stage::stop(&stage), NX_SUCCESS);
+    EXPECT_TRUE(drive.borrowed);
+    closed_admission();
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at),
+              NX_ERROR_TIMEOUT);
+    EXPECT_FALSE(drive.borrowed);
+}
+
+TEST_F(MotorDrive, DrainingClosesAdmissionAndStopsConsumption) {
+    ASSERT_NO_FATAL_FAILURE(queued_feedback());
+    ASSERT_EQ(nx_request_transition(&drive.session.base, NX_REQUEST_DRAINING),
+              NX_SUCCESS);
+    const auto consumed = drive.feedback.consumed;
+    const auto generation = drive.reference_generation;
+    closed_admission();
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at),
+              NX_ERROR_BUSY);
+    EXPECT_EQ(drive.feedback.consumed, consumed);
+    EXPECT_EQ(drive.reference_generation, generation);
+    EXPECT_EQ(example_motor_drive_stop(&drive), NX_SUCCESS);
+}
+
+TEST_F(MotorDrive, CenterDeadlineReservesStrictApertureAndSettling) {
+    center();
+    stage.facts.minimum_duty_ticks = 26;
+    stage.facts.trigger_ticks = 823;
+    EXPECT_NE(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    EXPECT_EQ(stage.calls, 0U);
+    stage.facts.trigger_ticks = 822;
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    EXPECT_EQ(example_motor_drive_stop(&drive), NX_SUCCESS);
+}
+
+TEST_F(MotorDrive, ActiveRequestWithLatchedProviderFaultIsClosedImmediately) {
+    ASSERT_NO_FATAL_FAILURE(queued_feedback());
+    const auto consumed = drive.feedback.consumed;
+    const auto generation = drive.reference_generation;
+    stage.facts.fault = stage.result = NX_ERROR_IO;
+    stage.facts.running = false;
+    closed_admission();
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at),
+              NX_ERROR_IO);
+    EXPECT_EQ(drive.feedback.consumed, consumed);
+    EXPECT_EQ(drive.reference_generation, generation);
+    EXPECT_FALSE(drive.borrowed);
+}
+
+TEST_F(MotorDrive, CaptureBeforeTheStartOfTheLoanCannotAnchorIt) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 2000), NX_SUCCESS);
+    rejected_capture();
+}
+
+TEST_F(MotorDrive, WrongSampleTimeCannotBorrowACorrectTriggerIdentity) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_EQ(cycles(1), NX_SUCCESS);
+    --sample.sample_at;
+    rejected_capture();
+}
+
+TEST_F(MotorDrive, MixedDcCapabilityIsRejectedByThePhaseOnlyMapping) {
+    stage.facts.dc_link = true;
+    EXPECT_NE(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    EXPECT_EQ(stage.calls, 0U);
+}
+
+TEST_F(MotorDrive, EffectiveGuardCannotWrapToALargerCommitBoundary) {
+    stage.facts.rearm_ticks = UINT32_MAX;
+    EXPECT_NE(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    EXPECT_EQ(stage.calls, 0U);
+}
+
+TEST_F(MotorDrive, BusyStartRetryRetainsTheExplicitBootstrapGeneration) {
+    nx_power_stage_session_t other{};
+    stage.active = &other;
+    EXPECT_EQ(example_motor_drive_start(&drive, 1000), NX_ERROR_BUSY);
+    EXPECT_FALSE(drive.borrowed);
+    EXPECT_EQ(nx_request_state(&drive.session.base), NX_REQUEST_READY);
+    stage.active = nullptr;
+    ASSERT_EQ(example_motor_drive_start(&drive, 1001), NX_SUCCESS);
+    ASSERT_EQ(cycles(2), NX_SUCCESS);
+    EXPECT_EQ(drive.context.fast.active.generation, 1U);
+    EXPECT_EQ(drive.reference_generation, 1U);
+    EXPECT_EQ(drive.context.fast.active.current.valid_until_us,
+              drive.context.startup_until);
+    EXPECT_EQ(example_motor_drive_stop(&drive), NX_SUCCESS);
+}
+
+TEST_F(MotorDrive, MissingAdcCannotForgeABusVoltageWithoutExternalAuthority) {
+    example_bus_queue_t bus{};
+    ASSERT_EQ(example_bus_queue_initialize(&bus, 1, 9, 47), NX_SUCCESS);
+    auto config = configuration();
+    config.bus = &bus;
+    config.bus_source_id = 47;
+    stage.facts.bus_available = false;
+    ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
+              NX_SUCCESS);
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_TRUE(sample.bus_valid);
+    rejected_capture();
+}
+
+TEST_F(MotorDrive, NoBootstrapPlanCanTargetTheStartupDeadlineItself) {
+    auto config = configuration();
+    config.startup_budget_us = 1000;
+    ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
+              NX_SUCCESS);
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_EQ(sample.planned_apply_at, drive.context.startup_until);
+    rejected_capture();
+}
+
+TEST_F(MotorDrive, BootstrapExpiresAtApplyEvenBeforeStartupTaskFeedback) {
+    auto config = configuration();
+    config.startup_budget_us = 2000;
+    ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
+              NX_SUCCESS);
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_EQ(cycles(1), NX_SUCCESS);
+    ASSERT_EQ(sample.planned_apply_at, drive.context.startup_until);
+    nx_power_stage_plan_t plan{};
+    EXPECT_EQ(callback(&plan), NX_ERROR_TIMEOUT);
+    EXPECT_EQ(example_motor_drive_stop(&drive), NX_ERROR_TIMEOUT);
+}
+
+TEST_F(MotorDrive, ExpiredSessionCannotBeRenewedBetweenServiceCalls) {
+    ASSERT_NO_FATAL_FAILURE(queued_feedback());
+    sample.observed_at = drive.authorized_until;
+    closed_admission();
+    EXPECT_EQ(example_motor_drive_stop(&drive), NX_SUCCESS);
+}
+
+TEST_F(MotorDrive, ExpiredCurrentAuthorityCannotBeReplacedBeforeService) {
+    ASSERT_NO_FATAL_FAILURE(queued_feedback());
+    example_motor_drive_limits_t limits{};
+    limits.current = {-1, 1};
+    limits.sampled_at = sample.observed_at;
+    limits.valid_until = sample.observed_at + 5000;
+    limits.clock_domain = 1;
+    limits.epoch = 9;
+    limits.revision = 1;
+    ASSERT_EQ(
+        example_motor_drive_set_limits(&drive, &limits, sample.observed_at),
+        NX_SUCCESS);
+    sample.observed_at = limits.valid_until;
+    limits.sampled_at = sample.observed_at;
+    limits.valid_until += 5000;
+    ++limits.revision;
+    EXPECT_NE(
+        example_motor_drive_set_limits(&drive, &limits, sample.observed_at),
+        NX_SUCCESS);
+    EXPECT_EQ(drive.limits.revision, 1U);
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at),
+              NX_ERROR_TIMEOUT);
+    EXPECT_FALSE(drive.borrowed);
+}
+
+TEST_F(MotorDrive, PresentAdcCannotRefreshAnExplicitExternalBusDeadline) {
+    example_bus_queue_t bus{};
+    ASSERT_EQ(example_bus_queue_initialize(&bus, 1, 9, 47), NX_SUCCESS);
+    const example_bus_sample_t observation = {1000, 1001, 2000, 9,
+                                              1,    47,   1,    24};
+    ASSERT_EQ(example_bus_publish(&bus, &observation), NX_SUCCESS);
+    auto config = configuration();
+    config.bus = &bus;
+    config.bus_source_id = 47;
+    ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
+              NX_SUCCESS);
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_TRUE(sample.bus_valid);
+    rejected_capture();
+}
+
+TEST_F(MotorDrive, MissingEncoderCannotClaimAValidQuadratureObservation) {
+    example_rotor_queue_t rotor{};
+    ASSERT_EQ(example_rotor_queue_initialize(&rotor, 1, 9, 1000), NX_SUCCESS);
+    const example_rotor_sample_t observation = {1800, 9, 0, 0, 0, 0, 1, 1};
+    ASSERT_EQ(example_rotor_publish(&rotor, &observation), NX_SUCCESS);
+    auto config = configuration();
+    config.rotor = &rotor;
+    stage.facts.encoder_available = false;
+    ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
+              NX_SUCCESS);
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    ASSERT_TRUE(sample.encoder_valid);
+    rejected_capture();
+    EXPECT_EQ(rotor.consumed, 0U);
+}
+
+TEST_F(MotorDrive, CallbackFailureClosesAdmissionBeforeWithdrawalProgress) {
+    ASSERT_NO_FATAL_FAILURE(queued_feedback());
+    const auto generation = drive.reference_generation;
+    const auto consumed = drive.feedback.consumed;
+    const auto expiry = drive.last_reference_until;
+    nx_power_stage_plan_t plan{};
+    /* The provider has suppressed output, but the session remains ACTIVE.
+     * Only Task may publish the independent reference inhibit. */
+    const auto result = callback(&plan);
+    ASSERT_NE(result, NX_SUCCESS);
+    ASSERT_EQ(nx_request_state(&drive.session.base), NX_REQUEST_ACTIVE);
+    EXPECT_EQ(drive.references.inhibited, static_cast<uint32_t>(NX_SUCCESS));
+    closed_admission();
+    EXPECT_EQ(example_motor_drive_step(&drive, sample.observed_at), result);
+    EXPECT_EQ(drive.reference_generation, generation);
+    EXPECT_EQ(drive.last_reference_until, expiry);
+    EXPECT_EQ(drive.feedback.consumed, consumed);
+    EXPECT_EQ(drive.references.inhibited, static_cast<uint32_t>(result));
+    EXPECT_FALSE(drive.borrowed);
+}
+
+TEST_F(MotorDrive, JoinedCallbackFailureSurvivesASuccessfulPortWithdrawal) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    sample.plan_sequence = 1;
+    nx_power_stage_plan_t plan{};
+    const auto result =
+        stage.active->compute(stage.active->context, &sample, &plan);
+    ASSERT_NE(result, NX_SUCCESS);
+    EXPECT_EQ(drive.references.inhibited, static_cast<uint32_t>(NX_SUCCESS));
+    ASSERT_EQ(stage.result, NX_SUCCESS);
+    EXPECT_EQ(example_motor_drive_stop(&drive), result);
+    EXPECT_FALSE(drive.borrowed);
+    EXPECT_EQ(drive.context.fast.motor.fault, result);
+}
+
+TEST_F(MotorDrive, TaskCancellationCannotHideAnEarlierFastFailure) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    sample.plan_sequence = 1;
+    nx_power_stage_plan_t plan{};
+    const auto first = callback(&plan);
+    ASSERT_NE(first, NX_SUCCESS);
+    ASSERT_NE(first, NX_ERROR_CANCELLED);
+    ASSERT_EQ(nx_drive_inhibit(&drive.references, NX_ERROR_CANCELLED),
+              NX_SUCCESS);
+    EXPECT_EQ(example_motor_drive_stop(&drive), first);
+    EXPECT_FALSE(drive.borrowed);
+    EXPECT_EQ(drive.session.base.result, first);
+}
+
+TEST_F(MotorDrive, FailedWithdrawalCannotOverwriteAnEarlierCallbackCause) {
+    ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
+    sample.plan_sequence = 1;
+    nx_power_stage_plan_t plan{};
+    const auto first = callback(&plan);
+    ASSERT_EQ(first, NX_ERROR_STATE);
+    ASSERT_EQ(nx_drive_inhibit(&drive.references, NX_ERROR_CANCELLED),
+              NX_SUCCESS);
+    stage.refuse_stop = true;
+    EXPECT_EQ(example_motor_drive_stop(&drive), NX_ERROR_BUSY);
+    EXPECT_TRUE(drive.borrowed);
+    EXPECT_EQ(nx_request_state(&drive.session.base), NX_REQUEST_QUARANTINED);
+    stage.refuse_stop = false;
+    EXPECT_EQ(example_motor_drive_stop(&drive), first);
+    EXPECT_FALSE(drive.borrowed);
+    EXPECT_EQ(drive.session.base.result, first);
+}
 
 TEST_F(MotorDrive, ActualSpiRotorFeedsMotorWithoutAQuadratureEncoder) {
     example_test::As5047pWire wire;
@@ -363,8 +946,8 @@ TEST_F(MotorDrive, ShortNewCommandCannotHideOlderFastAuthorityFromBudget) {
     ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
     ASSERT_EQ(cycles(6), NX_SUCCESS);
     const auto old_expiry = drive.last_reference_until;
-    mc_axis_command_t short_command{};
-    short_command.mode = MC_AXIS_CURRENT;
+    nx_axis_command_t short_command{};
+    short_command.mode = NX_AXIS_CURRENT;
     short_command.clock_domain = 1;
     short_command.epoch = 9;
     short_command.sequence = 2;
@@ -391,6 +974,9 @@ TEST_F(MotorDrive, ShortNewCommandCannotHideOlderFastAuthorityFromBudget) {
 TEST(MotorServoComposition, ReferenceIsUncommissionedAndMotionNeedsFeedback) {
     const auto config = example_motor_drive_reference();
     EXPECT_FALSE(config.commissioned);
+    EXPECT_FLOAT_EQ(config.motor.minimum_duty, 0.0F);
+    EXPECT_FLOAT_EQ(config.motor.anti_windup_per_s, 100.0F);
+    EXPECT_FLOAT_EQ(config.axis_parameters.tracking_rate_per_s, 0.0F);
     EXPECT_GT(config.axis_parameters.revision, 0U);
     EXPECT_GT(config.reference_lifetime_us, 0U);
     Stage stage;
@@ -398,8 +984,8 @@ TEST(MotorServoComposition, ReferenceIsUncommissionedAndMotionNeedsFeedback) {
     example_motor_drive_t drive{};
     ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
               NX_SUCCESS);
-    mc_axis_command_t command{};
-    command.mode = MC_AXIS_VELOCITY;
+    nx_axis_command_t command{};
+    command.mode = NX_AXIS_VELOCITY;
     command.clock_domain = 1;
     command.epoch = 9;
     command.sequence = 1;
@@ -414,7 +1000,7 @@ TEST(MotorServoComposition, ReferenceIsUncommissionedAndMotionNeedsFeedback) {
 TEST_F(MotorDrive, ActualAxisVelocityDecisionReachesIrqCurrentReference) {
     auto config = example_motor_drive_reference();
     config.commissioned = true;
-    config.initial_mode = MC_AXIS_VELOCITY;
+    config.initial_mode = NX_AXIS_VELOCITY;
     config.initial_velocity_rad_s = 2;
     config.run_duration_us = 30000;
     ASSERT_EQ(example_motor_drive_initialize(&drive, &port, &config),
@@ -425,14 +1011,9 @@ TEST_F(MotorDrive, ActualAxisVelocityDecisionReachesIrqCurrentReference) {
         ASSERT_EQ(callback(&plan), NX_SUCCESS);
         ASSERT_EQ(example_motor_drive_step(&drive, sample.observed_at),
                   NX_ERROR_BUSY);
-        ++sample.sequence;
-        ++sample.plan_sequence;
-        sample.sample_at += 1000;
-        sample.angle_at += 1000;
-        sample.observed_at += 1000;
-        sample.planned_apply_at += 1000;
+        advance(plan);
     }
-    EXPECT_EQ(drive.axis_output.state, MC_AXIS_RUNNING);
+    EXPECT_EQ(drive.axis_output.state, NX_AXIS_RUNNING);
     EXPECT_GT(drive.axis_output.current_a, 0);
     EXPECT_GT(drive.context.fast.active.current.iq_a, 0);
     EXPECT_GT(drive.context.fast.active.generation, 1U);
@@ -469,7 +1050,7 @@ TEST_F(MotorDrive, TwoMeasuredPhasesNeedNoInventedThirdSensorCalibration) {
     auto config = configuration();
     config.current_zero_code[2] = 0;
     config.current_a_per_code[2] = 0;
-    config.topology = MC_MODULATION_TWO_SHUNT;
+    config.topology = NX_MODULATION_TWO_SHUNT;
     config.phase_samples = 2;
     EXPECT_EQ(example_motor_drive_initialize(&drive, &port, &config),
               NX_SUCCESS);
@@ -477,7 +1058,7 @@ TEST_F(MotorDrive, TwoMeasuredPhasesNeedNoInventedThirdSensorCalibration) {
 
 TEST_F(MotorDrive, ColdInvalidPositionFormatNeverAcquiresHardware) {
     auto config = configuration();
-    config.initial_mode = MC_AXIS_POSITION;
+    config.initial_mode = NX_AXIS_POSITION;
     config.initial_velocity_rad_s = 1;
     EXPECT_EQ(example_motor_drive_initialize(&drive, &port, &config),
               NX_ERROR_INVALID);
@@ -511,15 +1092,10 @@ TEST_F(MotorDrive, RunningReferenceCannotOutliveOriginalMotionCommand) {
     nx_power_stage_plan_t plan{};
     for (unsigned i = 0; i < 6; ++i) {
         ASSERT_EQ(callback(&plan), NX_SUCCESS);
-        ++sample.sequence;
-        ++sample.plan_sequence;
-        sample.sample_at += 1000;
-        sample.observed_at += 1000;
-        sample.angle_at += 1000;
-        sample.planned_apply_at += 1000;
+        advance(plan);
     }
-    mc_axis_command_t command{};
-    command.mode = MC_AXIS_CURRENT;
+    nx_axis_command_t command{};
+    command.mode = NX_AXIS_CURRENT;
     command.clock_domain = 1;
     command.epoch = 9;
     command.sequence = 2;
@@ -530,16 +1106,11 @@ TEST_F(MotorDrive, RunningReferenceCannotOutliveOriginalMotionCommand) {
               NX_SUCCESS);
     for (unsigned i = 0; i < 4; ++i) {
         ASSERT_EQ(callback(&plan), NX_SUCCESS);
-        ++sample.sequence;
-        ++sample.plan_sequence;
-        sample.sample_at += 1000;
-        sample.observed_at += 1000;
-        sample.angle_at += 1000;
-        sample.planned_apply_at += 1000;
+        advance(plan);
     }
     const auto& published =
         drive.reference_slots[(drive.references.produced - 1U) & 3U];
-    ASSERT_EQ(drive.axis_output.state, MC_AXIS_RUNNING);
+    ASSERT_EQ(drive.axis_output.state, NX_AXIS_RUNNING);
     EXPECT_EQ(published.received_at, command.received_at);
     EXPECT_LE(published.current.valid_until_us, command.valid_until);
     EXPECT_EQ(example_motor_drive_stop(&drive), NX_SUCCESS);
@@ -561,12 +1132,7 @@ TEST_F(MotorDrive, QualifiedExternalBusReplacesAbsentAdcBusSource) {
     ASSERT_EQ(example_motor_drive_start(&drive, 1001), NX_SUCCESS);
     nx_power_stage_plan_t plan{};
     ASSERT_EQ(callback(&plan), NX_SUCCESS);
-    ++sample.sequence;
-    ++sample.plan_sequence;
-    sample.sample_at += 1000;
-    sample.observed_at += 1000;
-    sample.angle_at += 1000;
-    sample.planned_apply_at += 1000;
+    advance(plan);
     ASSERT_EQ(callback(&plan), NX_SUCCESS);
     EXPECT_TRUE(drive.context.fast.motor.have_sample);
     EXPECT_EQ(example_motor_drive_stop(&drive), NX_SUCCESS);
@@ -592,7 +1158,7 @@ TEST_F(MotorDrive, ExternalBusMustRemainValidThroughPlannedApply) {
 }
 
 TEST_F(MotorDrive, CenteredInitialPlanUsesUnfoldedWrappingPulseCoordinates) {
-    stage.facts.center_aligned = true;
+    center();
     ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
     const auto& initial = stage.active->initial;
     for (size_t phase = 0; phase < 3; ++phase) {
@@ -619,12 +1185,7 @@ TEST_F(MotorDrive, FirstEncoderObservationIsExplicitWarmupThenRealKernelRuns) {
     ASSERT_EQ(callback(&plan), NX_SUCCESS);
     EXPECT_FALSE(drive.context.fast.motor.have_sample);
     EXPECT_EQ(plan.duty_ticks[0], 375U);
-    ++sample.sequence;
-    ++sample.plan_sequence;
-    sample.sample_at += 1000;
-    sample.observed_at += 1000;
-    sample.angle_at += 1000;
-    sample.planned_apply_at += 1000;
+    advance(plan);
     ASSERT_EQ(callback(&plan), NX_SUCCESS);
     EXPECT_TRUE(drive.context.fast.motor.have_sample);
     EXPECT_EQ(drive.context.fast.motor.config.clock_epoch, 9U);
@@ -674,12 +1235,7 @@ TEST_F(MotorDrive, ElectricalPhaseRetainsCountResolutionAfterManyTurns) {
     nx_power_stage_plan_t plan = {};
     ASSERT_EQ(callback(&plan), NX_SUCCESS);
     drive.context.encoder.position_counts = INT64_C(4096) * 1000000000 + 17;
-    ++sample.sequence;
-    ++sample.plan_sequence;
-    sample.sample_at += 1000;
-    sample.observed_at += 1000;
-    sample.angle_at += 1000;
-    sample.planned_apply_at += 1000;
+    advance(plan);
     ASSERT_EQ(callback(&plan), NX_SUCCESS);
     EXPECT_NEAR(drive.context.last_plan.sample_electrical_angle_rad,
                 17 * static_cast<float>(2 * std::acos(-1.0) / 4096) *
@@ -712,12 +1268,7 @@ TEST_F(MotorDrive, ZeroVoltageUsesTheActualAsymmetricHardwareWindow) {
     nx_power_stage_plan_t plan = {};
     ASSERT_EQ(callback(&plan), NX_SUCCESS);
     EXPECT_EQ(plan.duty_ticks[0], 225U);
-    ++sample.sequence;
-    ++sample.plan_sequence;
-    sample.sample_at += 1000;
-    sample.observed_at += 1000;
-    sample.angle_at += 1000;
-    sample.planned_apply_at += 1000;
+    advance(plan);
     ASSERT_EQ(callback(&plan), NX_SUCCESS);
     EXPECT_EQ(plan.duty_ticks[0], 225U);
     EXPECT_EQ(plan.duty_ticks[1], 225U);
@@ -735,22 +1286,12 @@ TEST_F(MotorDrive, CommonModeMappingPreservesTheLimitedVoltageDirection) {
     ASSERT_EQ(example_motor_drive_start(&drive, 1000), NX_SUCCESS);
     nx_power_stage_plan_t plan = {};
     ASSERT_EQ(callback(&plan), NX_SUCCESS);
-    ++sample.sequence;
-    ++sample.plan_sequence;
-    sample.sample_at += 1000;
-    sample.observed_at += 1000;
-    sample.angle_at += 1000;
-    sample.planned_apply_at += 1000;
+    advance(plan);
     ASSERT_EQ(callback(&plan), NX_SUCCESS);
     /* Startup first establishes real encoder/feedback intervals, then Task
      * Axis publishes the current target for a subsequent IRQ adoption. */
     for (unsigned i = 0; i < 3; ++i) {
-        ++sample.sequence;
-        ++sample.plan_sequence;
-        sample.sample_at += 1000;
-        sample.observed_at += 1000;
-        sample.angle_at += 1000;
-        sample.planned_apply_at += 1000;
+        advance(plan);
         ASSERT_EQ(callback(&plan), NX_SUCCESS);
     }
     for (const auto duty : plan.duty_ticks) {
@@ -898,12 +1439,7 @@ TEST_F(MotorDrive, FullObservationChannelCannotBlockActualKernel) {
     nx_power_stage_plan_t plan = {};
     for (unsigned i = 0; i < 7; ++i) {
         ASSERT_EQ(callback(&plan), NX_SUCCESS);
-        ++sample.sequence;
-        ++sample.plan_sequence;
-        sample.sample_at += 1000;
-        sample.observed_at += 1000;
-        sample.angle_at += 1000;
-        sample.planned_apply_at += 1000;
+        advance(plan);
     }
     /* The independently synchronized channel does not read context. */
     ObservationSink sink;

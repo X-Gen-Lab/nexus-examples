@@ -21,8 +21,8 @@ static bool valid_experiment(const example_servo_experiment_t* e) {
                    (uint64_t)e->evaluation_samples * 1000 <=
                e->duration_us &&
            e->valid_until_us > 2000 &&
-           (e->mode == MC_AXIS_CURRENT || e->mode == MC_AXIS_VELOCITY ||
-            e->mode == MC_AXIS_POSITION) &&
+           (e->mode == NX_AXIS_CURRENT || e->mode == NX_AXIS_VELOCITY ||
+            e->mode == NX_AXIS_POSITION) &&
            isfinite(e->position_rad) && isfinite(e->velocity_rad_s) &&
            isfinite(e->current_a) && isfinite(e->load_nm) &&
            isfinite(e->derated_current_limit_a) &&
@@ -38,7 +38,7 @@ static bool valid_experiment(const example_servo_experiment_t* e) {
 static nx_result_t observe(nx_encoder_tracker_t* tracker,
                            const example_drive_sensor_t* sensor,
                            const example_servo_config_t* config,
-                           nx_time_us_t now, mc_axis_feedback_t* feedback) {
+                           nx_time_us_t now, nx_axis_feedback_t* feedback) {
     nx_encoder_estimate_t estimate;
     const float scale =
         (float)(2 * acos(-1.0) / config->encoder_counts_per_turn);
@@ -47,7 +47,7 @@ static nx_result_t observe(nx_encoder_tracker_t* tracker,
     if (status != NX_SUCCESS) {
         return status;
     }
-    const mc_axis_feedback_t next = {
+    const nx_axis_feedback_t next = {
         .clock_domain = config->axis.clock_domain,
         .epoch = config->axis.epoch,
         .sequence = (uint32_t)(now / 1000),
@@ -62,16 +62,29 @@ static nx_result_t observe(nx_encoder_tracker_t* tracker,
 }
 
 example_servo_experiment_t example_servo_reference(void) {
-    const example_servo_experiment_t result = {
-        .control = {.axis = {1, 1, 2000, 2000, MC_AXIS_HOLD_ZERO_VELOCITY},
-                    .parameters = {1, 0.8F, 8, 3, 8, 3, 2, 4, -100, 100, 0.005F,
-                                   0.02F, 20000, 0},
+    example_servo_experiment_t result = {
+        .control = {.axis = {1, 1, 2000, 2000, NX_AXIS_HOLD_ZERO_VELOCITY},
+                    .parameters = {.revision = 1,
+                                   .velocity_kp = 0.8F,
+                                   .velocity_ki = 8,
+                                   .tracking_rate_per_s = 0,
+                                   .integral_limit_a = 3,
+                                   .position_kp = 8,
+                                   .current_limit_a = 3,
+                                   .velocity_limit_rad_s = 2,
+                                   .acceleration_rad_s2 = 4,
+                                   .minimum_position_rad = -100,
+                                   .maximum_position_rad = 100,
+                                   .position_tolerance_rad = 0.005F,
+                                   .velocity_tolerance_rad_s = 0.02F,
+                                   .settling_us = 20000,
+                                   .stop_feedforward_a = 0},
                     .current_pi = {2, 200, 0, 0, -12, 12, -12, 12},
                     .encoder_counts_per_turn = 1000000,
                     .current_a_per_code = 0.0005F,
                     .current_zero_code = 32768},
         .plant = {1, 0.01, 0.1, 0.1, 0.002, 0.02, 12, 1000000, 0.0005, 32768},
-        .mode = MC_AXIS_POSITION,
+        .mode = NX_AXIS_POSITION,
         .position_rad = 1,
         .duration_us = 6001000,
         .valid_until_us = 10000000,
@@ -80,15 +93,17 @@ example_servo_experiment_t example_servo_reference(void) {
         .load_at_us = 1500000,
         .load_nm = 0.03,
         .parameters_at_us = 2000000,
-        .candidate_parameters = {2, 0.9F, 9, 3, 8, 3, 2, 4, -100, 100, 0.005F,
-                                 0.02F, 20000, 0},
         .derated_current_limit_a = 3};
+    result.candidate_parameters = result.control.parameters;
+    result.candidate_parameters.revision = 2;
+    result.candidate_parameters.velocity_kp = 0.9F;
+    result.candidate_parameters.velocity_ki = 9;
     return result;
 }
 
 static void record_sample(example_servo_report_t* report,
-                          const mc_axis_output_t* output,
-                          const mc_axis_feedback_t* feedback, float current,
+                          const nx_axis_output_t* output,
+                          const nx_axis_feedback_t* feedback, float current,
                           float interval_velocity, float sampled_current_target,
                           double squared[3]) {
     const float errors[3] = {output->reference_position_rad -
@@ -141,15 +156,15 @@ nx_result_t example_servo_run(const example_servo_experiment_t* experiment,
     nx_encoder_estimate_t reference;
     status = nx_encoder_tracker_step(&tracker, sensor.encoder_count, 1, 0.001F,
                                      &reference);
-    mc_axis_feedback_t feedback;
+    nx_axis_feedback_t feedback;
     if (status == NX_SUCCESS) {
         status =
             observe(&tracker, &sensor, &experiment->control, 1000, &feedback);
     }
     if (status == NX_SUCCESS) {
-        status = mc_axis_enable(&control.axis, &feedback, 1000);
+        status = nx_axis_enable(&control.axis, &feedback, 1000);
     }
-    const mc_axis_command_t command = {
+    const nx_axis_command_t command = {
         .mode = experiment->mode,
         .clock_domain = experiment->control.axis.clock_domain,
         .epoch = experiment->control.axis.epoch,
@@ -157,12 +172,12 @@ nx_result_t example_servo_run(const example_servo_experiment_t* experiment,
         .received_at = 1000,
         .valid_until = experiment->valid_until_us,
         .position_rad = experiment->position_rad,
-        .velocity_rad_s = experiment->mode == MC_AXIS_VELOCITY
+        .velocity_rad_s = experiment->mode == NX_AXIS_VELOCITY
                               ? experiment->velocity_rad_s
                               : 0,
         .current_a = experiment->current_a};
     if (status == NX_SUCCESS) {
-        status = mc_axis_accept(&control.axis, &command, 1000);
+        status = nx_axis_accept(&control.axis, &command, 1000);
     }
     if (status != NX_SUCCESS) {
         return status;
@@ -172,7 +187,7 @@ nx_result_t example_servo_run(const example_servo_experiment_t* experiment,
     const nx_time_us_t evaluation_end =
         experiment->evaluation_start_us +
         (nx_time_us_t)experiment->evaluation_samples * 1000;
-    mc_axis_output_t output = {0};
+    nx_axis_output_t output = {0};
     for (nx_time_us_t now = 1050; now <= experiment->duration_us; now += 50) {
         const double load =
             experiment->load_at_us != 0 && now >= experiment->load_at_us
@@ -201,13 +216,13 @@ nx_result_t example_servo_run(const example_servo_experiment_t* experiment,
                 return status;
             }
             if (now == experiment->parameters_at_us &&
-                (control.axis.state == MC_AXIS_RUNNING ||
-                 control.axis.state == MC_AXIS_READY)) {
-                status = mc_axis_stage_parameters(
+                (control.axis.state == NX_AXIS_RUNNING ||
+                 control.axis.state == NX_AXIS_READY)) {
+                status = nx_axis_stage_parameters(
                     &control.axis, &experiment->candidate_parameters);
             }
             if (status == NX_SUCCESS && now == experiment->stop_at_us) {
-                status = mc_axis_request_stop(&control.axis);
+                status = nx_axis_request_stop(&control.axis);
                 if (status == NX_SUCCESS) {
                     result.stop_adopted_at = now;
                 }
@@ -217,9 +232,9 @@ nx_result_t example_servo_run(const example_servo_experiment_t* experiment,
                         now >= experiment->derating_at_us
                     ? experiment->derated_current_limit_a
                     : experiment->control.parameters.current_limit_a;
-            const mc_axis_limits_t limits = {-limit, limit};
-            if (status == NX_SUCCESS && control.axis.state != MC_AXIS_FAULT) {
-                status = mc_axis_step(&control.axis, &feedback, &limits, now,
+            const nx_axis_limits_t limits = {-limit, limit};
+            if (status == NX_SUCCESS && control.axis.state != NX_AXIS_FAULT) {
+                status = nx_axis_step(&control.axis, &feedback, &limits, now,
                                       0.001F, &output);
             }
             if (status != NX_SUCCESS) {
@@ -291,9 +306,9 @@ nx_result_t example_servo_run(const example_servo_experiment_t* experiment,
     result.tracking_passed =
         result.data_complete && result.stop_adopted_at == 0 &&
         result.peak_current_error_a < 0.02F &&
-        (experiment->mode == MC_AXIS_CURRENT ||
+        (experiment->mode == NX_AXIS_CURRENT ||
          result.peak_velocity_error_rad_s < 0.03F) &&
-        (experiment->mode != MC_AXIS_POSITION ||
+        (experiment->mode != NX_AXIS_POSITION ||
          (result.target_reached && result.peak_position_error_rad < 0.01F));
     *report = result;
     return NX_SUCCESS;

@@ -80,6 +80,109 @@ TEST_F(MotorProvider,
     EXPECT_NE(drive.primary, NX_SUCCESS);
 }
 
+TEST_F(MotorProvider, TaskInhibitBeforeFirstAdcAlreadyBlocksSubmission) {
+    ASSERT_EQ(nx_drive_inhibit(&drive.references, NX_ERROR_CANCELLED),
+              NX_SUCCESS);
+    hardware.capture();
+    nx_power_stage_state_t state{};
+    ASSERT_EQ(nx_power_stage_state(&hardware.port, &state), NX_SUCCESS);
+    EXPECT_EQ(state.fault, NX_ERROR_CANCELLED);
+    EXPECT_FALSE(state.running);
+    EXPECT_EQ(state.completed_cycles, 0U);
+    EXPECT_EQ(hardware.owner.staged_sequence, 0U);
+    EXPECT_EQ(hardware.timer.BDTR & TIM_BDTR_MOE, 0U);
+    EXPECT_TRUE(drive.borrowed);
+    EXPECT_EQ(example_motor_drive_stop(&drive), NX_ERROR_CANCELLED);
+    EXPECT_FALSE(drive.borrowed);
+}
+
+TEST_F(MotorProvider, AdcIrqRejectsBeforeTaskWithoutWritingItsInhibit) {
+    for (unsigned cycle = 0; cycle < 6; ++cycle) {
+        hardware.capture();
+        ASSERT_EQ(example_motor_drive_step(&drive, hardware.now),
+                  NX_ERROR_BUSY);
+    }
+    ASSERT_EQ(drive.axis_output.state, NX_AXIS_RUNNING);
+    const auto generation = drive.reference_generation;
+    const auto expiry = drive.last_reference_until;
+    hardware.phase_code[0] = 4095;
+    hardware.capture();
+    ASSERT_EQ(nx_request_state(&drive.session.base), NX_REQUEST_ACTIVE);
+    nx_power_stage_state_t state{};
+    ASSERT_EQ(nx_power_stage_state(&hardware.port, &state), NX_SUCCESS);
+    ASSERT_NE(state.fault, NX_SUCCESS);
+    EXPECT_FALSE(state.running);
+    EXPECT_EQ(hardware.timer.BDTR & TIM_BDTR_MOE, 0U);
+    EXPECT_EQ(drive.references.inhibited, static_cast<uint32_t>(NX_SUCCESS));
+
+    nx_axis_command_t command{};
+    command.mode = NX_AXIS_CURRENT;
+    command.clock_domain = drive.references.clock_domain;
+    command.epoch = drive.references.epoch;
+    command.sequence = 2;
+    command.received_at = hardware.now;
+    command.valid_until = hardware.now + 10000;
+    command.current_a = 0.5F;
+    EXPECT_NE(example_motor_drive_accept(&drive, &command, hardware.now),
+              NX_SUCCESS);
+    EXPECT_FALSE(drive.axis.command_pending);
+    example_motor_drive_limits_t limits{};
+    limits.current = {-1, 1};
+    limits.sampled_at = hardware.now;
+    limits.valid_until = command.valid_until;
+    limits.clock_domain = command.clock_domain;
+    limits.epoch = command.epoch;
+    limits.revision = 1;
+    EXPECT_NE(example_motor_drive_set_limits(&drive, &limits, hardware.now),
+              NX_SUCCESS);
+    EXPECT_FALSE(drive.limits_active);
+    EXPECT_EQ(example_motor_drive_step(&drive, hardware.now), state.fault);
+    EXPECT_FALSE(drive.borrowed);
+    EXPECT_EQ(drive.reference_generation, generation);
+    EXPECT_EQ(drive.last_reference_until, expiry);
+    EXPECT_EQ(drive.context.fast.motor.fault, state.fault);
+}
+
+TEST_F(MotorProvider, TaskCancellationCannotObscureAFailedHardwareSubmission) {
+    hardware.capture();
+    ASSERT_EQ(hardware.owner.completed_cycles, 1U);
+    ASSERT_EQ(example_motor_drive_step(&drive, hardware.now), NX_ERROR_BUSY);
+    hardware.refused = &hardware.timer.CCR4;
+    hardware.capture();
+    hardware.refused = nullptr;
+    nx_power_stage_state_t fault{};
+    ASSERT_EQ(nx_power_stage_state(&hardware.port, &fault), NX_SUCCESS);
+    ASSERT_NE(fault.fault, NX_SUCCESS);
+    ASSERT_NE(fault.fault, NX_ERROR_CANCELLED);
+    ASSERT_EQ(nx_drive_inhibit(&drive.references, NX_ERROR_CANCELLED),
+              NX_SUCCESS);
+    EXPECT_EQ(example_motor_drive_stop(&drive), fault.fault);
+    EXPECT_FALSE(drive.borrowed);
+    EXPECT_EQ(drive.context.fast.motor.fault, NX_SUCCESS);
+    EXPECT_EQ(drive.session.base.result, fault.fault);
+}
+
+TEST_F(MotorProvider, FailedShadowWriteDoesNotCompleteTheCandidateCycle) {
+    hardware.capture();
+    ASSERT_EQ(hardware.owner.completed_cycles, 1U);
+    ASSERT_EQ(example_motor_drive_step(&drive, hardware.now), NX_ERROR_BUSY);
+    const auto generation = drive.reference_generation;
+    const auto consumed = drive.feedback.consumed;
+    const auto previous_trigger = hardware.owner.staged_trigger_ticks;
+    hardware.refused = &hardware.timer.CCR4;
+    hardware.capture();
+    EXPECT_EQ(hardware.owner.completed_cycles, 1U);
+    EXPECT_EQ(hardware.owner.staged_trigger_ticks, previous_trigger);
+    EXPECT_EQ(hardware.timer.BDTR & TIM_BDTR_MOE, 0U);
+    hardware.refused = nullptr;
+    EXPECT_NE(example_motor_drive_step(&drive, hardware.now), NX_ERROR_BUSY);
+    EXPECT_EQ(drive.reference_generation, generation);
+    EXPECT_EQ(drive.feedback.consumed, consumed);
+    EXPECT_EQ(nx_request_state(&drive.session.base), NX_REQUEST_SETTLED);
+    EXPECT_FALSE(drive.borrowed);
+    EXPECT_NE(drive.primary, NX_SUCCESS);
+}
+
 TEST_F(MotorProvider,
        RefusedOutputWithdrawalRetainsTheActualContextUntilRetry) {
     hardware.capture();

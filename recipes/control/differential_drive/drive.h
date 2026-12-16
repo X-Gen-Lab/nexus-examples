@@ -9,8 +9,8 @@
 #ifndef EXAMPLE_DIFFERENTIAL_DRIVE_H
 #define EXAMPLE_DIFFERENTIAL_DRIVE_H
 
-#include "motion/axis.h"
 #include "nexus/algorithms/pid.h"
+#include "nexus/control/axis.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -22,8 +22,8 @@ typedef struct {
     float track_m;
     float wheel_limit_rad_s;
     uint32_t command_lifetime_us;
-    mc_axis_config_t axis;
-    mc_axis_parameters_t parameters;
+    nx_axis_config_t axis;
+    nx_axis_parameters_t parameters;
     nx_pid_config_t current_pi;
 } example_drive_config_t;
 
@@ -39,7 +39,7 @@ typedef struct {
 
 /** \brief Copied decisions, not physical PWM or wheel adoption evidence. */
 typedef struct {
-    mc_axis_output_t axis[2];
+    nx_axis_output_t axis[2];
     float raw_wheel_rad_s[2];
     float limited_wheel_rad_s[2];
     float scale;
@@ -49,7 +49,7 @@ typedef struct {
 /** \brief One serialized executor owns both axes, PIs and publications. */
 typedef struct {
     example_drive_config_t config;
-    mc_axis_t axis[2];
+    nx_axis_t axis[2];
     nx_pid_t current_pi[2];
     example_drive_observation_t observation;
     nx_result_t fault;
@@ -77,7 +77,7 @@ nx_result_t example_drive_initialize(example_drive_t* drive,
  *       feedback, preserving source timestamps instead of plant truth.
  */
 nx_result_t example_drive_enable(example_drive_t* drive,
-                                 const mc_axis_feedback_t feedback[2],
+                                 const nx_axis_feedback_t feedback[2],
                                  nx_time_us_t now);
 
 /**
@@ -107,7 +107,7 @@ nx_result_t example_drive_accept(example_drive_t* drive,
  *       promise actual stopping distance. Never invokes a telemetry sink.
  */
 nx_result_t example_drive_step(example_drive_t* drive,
-                               const mc_axis_feedback_t feedback[2],
+                               const nx_axis_feedback_t feedback[2],
                                nx_time_us_t now, float dt_s,
                                example_drive_observation_t* out);
 

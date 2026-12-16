@@ -13,18 +13,19 @@
 namespace {
 class Lift : public testing::Test {
   protected:
-    mc_axis_t axis = {};
+    nx_axis_t axis = {};
     example_lift_t lift = {};
     example_lift_feedback_t feedback = {};
     example_lift_output_t output = {};
     nx_time_us_t now = 1000;
     void SetUp() override {
-        mc_axis_config_t axis_config = {1, 1, 2000, 2000,
-                                        MC_AXIS_HOLD_ZERO_VELOCITY};
-        mc_axis_parameters_t parameters = {};
+        nx_axis_config_t axis_config = {1, 1, 2000, 2000,
+                                        NX_AXIS_HOLD_ZERO_VELOCITY};
+        nx_axis_parameters_t parameters = {};
         parameters.revision = 1;
         parameters.velocity_kp = 2;
         parameters.velocity_ki = 1;
+        parameters.tracking_rate_per_s = 0;
         parameters.integral_limit_a = 5;
         parameters.position_kp = 2;
         parameters.current_limit_a = 5;
@@ -36,7 +37,7 @@ class Lift : public testing::Test {
         parameters.velocity_tolerance_rad_s = 0.01F;
         parameters.settling_us = 2000;
         parameters.stop_feedforward_a = 1;
-        ASSERT_EQ(mc_axis_initialize(&axis, &axis_config, &parameters),
+        ASSERT_EQ(nx_axis_initialize(&axis, &axis_config, &parameters),
                   NX_SUCCESS);
         example_lift_config_t config = {};
         config.maximum_feedback_age_us = 2000;
@@ -122,7 +123,7 @@ TEST_F(Lift, ControlledStopKeepsSupportUntilClosedBrakeIsConfirmed) {
     ASSERT_EQ(step(), NX_SUCCESS);
     EXPECT_EQ(output.state, EXAMPLE_LIFT_SECURED);
     EXPECT_FALSE(output.motor_permit);
-    EXPECT_EQ(axis.state, MC_AXIS_DISABLED);
+    EXPECT_EQ(axis.state, NX_AXIS_DISABLED);
 }
 TEST_F(Lift, FeedbackFailureReportsUnconfirmedSupportWithoutDynamicBraking) {
     released();
@@ -188,7 +189,7 @@ TEST_F(Lift, RecoveryRequiresClosedBrakeAndActualDriveWithdrawal) {
     feedback.drive_ready = false;
     ASSERT_EQ(example_lift_reset(&lift, &feedback, now), NX_SUCCESS);
     EXPECT_EQ(lift.state, EXAMPLE_LIFT_SECURED);
-    EXPECT_EQ(axis.state, MC_AXIS_DISABLED);
+    EXPECT_EQ(axis.state, NX_AXIS_DISABLED);
     EXPECT_EQ(example_lift_move(&lift, 0.1F, now, now + 10000, now),
               NX_ERROR_STATE);
 }
@@ -285,11 +286,11 @@ TEST_F(Lift, MoveCannotRenewAuthorityUsingExecutorTimeBeforeLastStep) {
     EXPECT_FALSE(axis.command_pending && axis.pending_command.sequence == 2);
 }
 TEST_F(Lift, RebindingDisabledAxisPreservesItsCommandSequenceIdentity) {
-    ASSERT_EQ(mc_axis_enable(&axis, &feedback.motion, now), NX_SUCCESS);
-    const mc_axis_command_t command = {MC_AXIS_VELOCITY, 1, 1, 7, now,
+    ASSERT_EQ(nx_axis_enable(&axis, &feedback.motion, now), NX_SUCCESS);
+    const nx_axis_command_t command = {NX_AXIS_VELOCITY, 1, 1, 7, now,
                                        now + 10000,      0, 0, 1};
-    ASSERT_EQ(mc_axis_accept(&axis, &command, now), NX_SUCCESS);
-    ASSERT_EQ(mc_axis_disable(&axis), NX_SUCCESS);
+    ASSERT_EQ(nx_axis_accept(&axis, &command, now), NX_SUCCESS);
+    ASSERT_EQ(nx_axis_disable(&axis), NX_SUCCESS);
     const auto config = lift.config;
     ASSERT_EQ(example_lift_initialize(&lift, &axis, &config), NX_SUCCESS);
     EXPECT_EQ(example_lift_start(&lift, &feedback, now), NX_SUCCESS);

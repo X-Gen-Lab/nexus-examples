@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/X-Gen-Lab/nexus.git",
-  "commit": "7272b6424a691dee536e834f862576bc164587f7",
-  "tree": "3c47c66f701861d533b30820d8d634249bcd4e2f",
+  "commit": "2638e2576d0c3603b5ba3ac38fd5d8aeae31e6c9",
+  "tree": "faca6fc3f65e0e67b362e266ab09804903656d0c",
   "consumption": "source-find_package",
   "recursive_submodules": true,
   "baseline_status": "Nexus 1.0.0 source integration. Native software references and linked ARM images have separate validation. Physical qualification is not executed.",

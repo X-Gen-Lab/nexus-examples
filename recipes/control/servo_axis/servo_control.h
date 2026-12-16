@@ -5,15 +5,15 @@
  */
 #ifndef EXAMPLE_SERVO_CONTROL_H
 #define EXAMPLE_SERVO_CONTROL_H
-#include "motion/axis.h"
 #include "nexus/algorithms/pid.h"
+#include "nexus/control/axis.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
 /** \brief Explicit controller and sensor calibration, no model truth. */
 typedef struct {
-    mc_axis_config_t axis;
-    mc_axis_parameters_t parameters;
+    nx_axis_config_t axis;
+    nx_axis_parameters_t parameters;
     nx_pid_config_t current_pi;
     uint32_t encoder_counts_per_turn;
     float current_a_per_code;
@@ -21,12 +21,12 @@ typedef struct {
 } example_servo_config_t;
 /**
  * \brief One executor owns the public axis and independent current PI.
- * \note Use the public mc_axis_* calls on axis under this same executor.
+ * \note Use the public nx_axis_* calls on axis under this same executor.
  *       This application owns both objects; no private provider is accessed.
  *       The current path sees only calibrated current and the axis decision.
  */
 typedef struct {
-    mc_axis_t axis;
+    nx_axis_t axis;
     nx_pid_t current_pi;
     nx_result_t current_fault;
     bool initialized;

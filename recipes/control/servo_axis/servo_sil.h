@@ -14,7 +14,7 @@ extern "C" {
 typedef struct {
     example_servo_config_t control;
     example_drive_plant_config_t plant;
-    mc_axis_mode_t mode;
+    nx_axis_mode_t mode;
     float position_rad;
     float velocity_rad_s;
     float current_a;
@@ -25,7 +25,7 @@ typedef struct {
     uint32_t load_at_us;
     double load_nm;
     uint32_t parameters_at_us;
-    mc_axis_parameters_t candidate_parameters;
+    nx_axis_parameters_t candidate_parameters;
     uint32_t derating_at_us;
     float derated_current_limit_a;
     uint32_t stop_at_us;
@@ -53,7 +53,7 @@ typedef struct {
     double truth_position_rad;
     double truth_velocity_rad_s;
     double truth_current_a;
-    mc_axis_state_t final_state;
+    nx_axis_state_t final_state;
     nx_result_t axis_fault;
     bool command_expired;
     bool target_reached;
@@ -72,7 +72,7 @@ example_servo_experiment_t example_servo_reference(void);
  * \param[out] report: Distinct complete result, unchanged on any error.
  * \return SUCCESS or exact controller/model error; no physical actuation.
  * \note Plant/current run at 50 us, quantized encoder/axis at 1 ms. One finite
- *       command is admitted once. Position dwell comes from real mc_axis_step,
+ *       command is admitted once. Position dwell comes from real nx_axis_step,
  *       not trajectory completion. Statistics use the fixed 1-ms window;
  *       missing records remain missing. Model truth is evaluated separately.
  *       Velocity compares the observed interval with its previous-cycle

@@ -21,7 +21,7 @@ nx_result_t example_drive_initialize(example_drive_t* drive,
     }
     example_drive_t next = {.config = *config};
     for (size_t i = 0; i < 2; ++i) {
-        if (mc_axis_initialize(&next.axis[i], &config->axis,
+        if (nx_axis_initialize(&next.axis[i], &config->axis,
                                &config->parameters) != NX_SUCCESS ||
             nx_pid_initialize(&next.current_pi[i], &config->current_pi) !=
                 NX_SUCCESS) {
@@ -34,7 +34,7 @@ nx_result_t example_drive_initialize(example_drive_t* drive,
 }
 
 nx_result_t example_drive_enable(example_drive_t* drive,
-                                 const mc_axis_feedback_t feedback[2],
+                                 const nx_axis_feedback_t feedback[2],
                                  nx_time_us_t now) {
     if (drive == NULL || feedback == NULL || !drive->initialized) {
         return NX_ERROR_INVALID;
@@ -42,9 +42,9 @@ nx_result_t example_drive_enable(example_drive_t* drive,
     if (drive->enabled || drive->fault != NX_SUCCESS) {
         return NX_ERROR_STATE;
     }
-    mc_axis_t axes[2] = {drive->axis[0], drive->axis[1]};
+    nx_axis_t axes[2] = {drive->axis[0], drive->axis[1]};
     for (size_t i = 0; i < 2; ++i) {
-        const nx_result_t result = mc_axis_enable(&axes[i], &feedback[i], now);
+        const nx_result_t result = nx_axis_enable(&axes[i], &feedback[i], now);
         if (result != NX_SUCCESS) {
             return result;
         }
@@ -78,9 +78,9 @@ nx_result_t example_drive_accept(example_drive_t* drive,
     const float scale = magnitude > drive->config.wheel_limit_rad_s
                             ? drive->config.wheel_limit_rad_s / magnitude
                             : 1;
-    mc_axis_t axes[2] = {drive->axis[0], drive->axis[1]};
+    nx_axis_t axes[2] = {drive->axis[0], drive->axis[1]};
     for (size_t i = 0; i < 2; ++i) {
-        const mc_axis_command_t target = {.mode = MC_AXIS_VELOCITY,
+        const nx_axis_command_t target = {.mode = NX_AXIS_VELOCITY,
                                           .clock_domain = command->clock_domain,
                                           .epoch = command->epoch,
                                           .sequence = command->sequence,
@@ -89,7 +89,7 @@ nx_result_t example_drive_accept(example_drive_t* drive,
                                               command->received_at +
                                               drive->config.command_lifetime_us,
                                           .velocity_rad_s = raw[i] * scale};
-        const nx_result_t result = mc_axis_accept(&axes[i], &target, now);
+        const nx_result_t result = nx_axis_accept(&axes[i], &target, now);
         if (result != NX_SUCCESS) {
             return result;
         }
@@ -106,7 +106,7 @@ nx_result_t example_drive_accept(example_drive_t* drive,
 }
 
 nx_result_t example_drive_step(example_drive_t* drive,
-                               const mc_axis_feedback_t feedback[2],
+                               const nx_axis_feedback_t feedback[2],
                                nx_time_us_t now, float dt_s,
                                example_drive_observation_t* out) {
     if (drive == NULL || feedback == NULL || out == NULL ||
@@ -116,18 +116,18 @@ nx_result_t example_drive_step(example_drive_t* drive,
     if (!drive->enabled || drive->fault != NX_SUCCESS) {
         return NX_ERROR_STATE;
     }
-    mc_axis_t axes[2] = {drive->axis[0], drive->axis[1]};
+    nx_axis_t axes[2] = {drive->axis[0], drive->axis[1]};
     example_drive_observation_t next = drive->observation;
-    const mc_axis_limits_t limits = {-drive->config.parameters.current_limit_a,
+    const nx_axis_limits_t limits = {-drive->config.parameters.current_limit_a,
                                      drive->config.parameters.current_limit_a};
     for (size_t i = 0; i < 2; ++i) {
         /* An expired axis may finish before its peer. Preserve its latched
          * zero-current decision while the other axis completes stopping. */
-        if (next.axis[i].state == MC_AXIS_FAULT &&
+        if (next.axis[i].state == NX_AXIS_FAULT &&
             next.axis[i].command_expired && next.axis[i].current_a == 0) {
             continue;
         }
-        const nx_result_t result = mc_axis_step(&axes[i], &feedback[i], &limits,
+        const nx_result_t result = nx_axis_step(&axes[i], &feedback[i], &limits,
                                                 now, dt_s, &next.axis[i]);
         if (result != NX_SUCCESS) {
             drive->fault = result;

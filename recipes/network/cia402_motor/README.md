@@ -21,8 +21,8 @@ CAN value event → CANopenNode／CiA402 → 实际 Axis 准入
 | --- | --- |
 | CAN | 接收观察器保留实际 RPDO receipt，委托原 owner，不创建第二控制器 |
 | Profile | PV 和 PP 使用各自外置对象，PV 不分配 PP 存储 |
-| Task | 同一个执行者调用协议、Axis、参数和退出 |
-| IRQ | 由既有 PowerStage 执行快环，适配器不访问其 context |
+| Task | 同一 Task 推进 CiA402、Axis 外环、参考发布、`accept`、`set_limits` 和 `stop`，只有它调用 `nx_drive_inhibit` |
+| IRQ | 由 PowerStage 执行快环。回调失败时锁存 Motor 首因并返回错误，F407 provider 立即抑制输出 |
 | actual | 只读取 Task 的连续 `last_feedback`、Axis 输出和公共 provider state |
 | start | 产品先完成投入运行并显式启动，网络请求从不自动启动硬件 |
 | reset | 只报告请求，产品负责原因检查、真实退出和新的运行授权 |
@@ -74,17 +74,25 @@ CAN bus-off 等传输关闭会立即撤销 RPDO 准入，按实际功率状态�
 
 所有参数、profile、观察器、workspace、motor 与原 CAN owner 均需保持有效，
 直到最终退出和外部用户 join。停止失败继续保留原引用，不能清零或换一份 context。
+Task 从请求和 provider 状态判断准入，acquire 观察 SETTLED 后才可访问借出的快环
+context。若快环拒绝计划后撤回又失败，进入 QUARANTINED，保留原借用并重试。
+`example_cia402_motor_stop` 最终成功只表明退出完成。`motor.primary` 仍报告
+最初的拒绝原因。若绑定外部母线或转子队列，其为对应数据的唯一来源，协议不得刷新期限。
 本参考不会停止外部 CAN 控制器，平台最终停机另由应用执行。
 
 ## 软件验证
 
-在示例仓库根目录执行，`Nexus_DIR` 指向已准备的源码或 Source SDK 的 `cmake`：
+先按[控制配方](../../control/README.md#从锁定源码导出-sdk)导出含
+`--component cia402` 的 SDK，并准备本仓锁定的 GoogleTest。
+[firmware.cmake](firmware.cmake) 组合 `Nexus::CiA402` 和相分流电驱桥
+`example_motor_drive`。在示例仓库根目录执行以下命令。
 
 ```sh
-cmake -S recipes/network/cia402_motor -B build/cia402-motor -G Ninja \
-    -DNexus_DIR=/absolute/path/to/nexus/cmake
-cmake --build build/cia402-motor --target cia402_motor_contract
-ctest --test-dir build/cia402-motor --output-on-failure
+cmake -S recipes/network/cia402_motor -B "$work/cia402-motor" -G Ninja \
+  -DNexus_DIR="$prefix/lib/cmake/Nexus" \
+  -DNEXUS_EXPECTED_SOURCE_REVISION="$revision"
+cmake --build "$work/cia402-motor" --target cia402_motor_contract --parallel 2
+ctest --test-dir "$work/cia402-motor" --output-on-failure --no-tests=error
 ```
 
 GoogleTest 使用现有 `scripts/run_google.py` 发现全部用例并校验新鲜非空 JUnit。

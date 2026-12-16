@@ -17,11 +17,13 @@ historical examples from the active tree does not remove their attribution.
 Third-party SDKs remain in that dependency and retain their original licenses
 and source locks. This repository's MIT license does not replace those licenses.
 
-The product numerical code in `recipes/control/motion` is adapted from the
-[axis, current, drive, modulation and motor sources](https://github.com/X-Gen-Lab/nexus/tree/46fb3b143a58337b53f7710a2a547e7dab2187d9/components/control)
-of the MIT-licensed Nexus repository. Copyright (c) 2026 Nexus Embedded
-Platform Team. See [LICENSE](LICENSE). These examples maintain a reduced
-set of kernels and local types under their own build targets.
+Before the SDK migration, the
+[example control kernels](https://github.com/X-Gen-Lab/nexus-examples/tree/1fbbdc0a3580a4866b2344cb09756ee703b75d93/recipes/control/motion)
+were adapted from the MIT-licensed Nexus
+[axis, current, drive, modulation and motor sources](https://github.com/X-Gen-Lab/nexus/tree/46fb3b143a58337b53f7710a2a547e7dab2187d9/components/control).
+Copyright (c) 2026 Nexus Embedded Platform Team. See [LICENSE](LICENSE).
+Current [control recipes](recipes/control/README.md) link the public targets
+provided by the [pinned Nexus SDK](dependencies/nexus.lock.json).
 
 The Native inference example uses [CMSIS-NN](https://github.com/ARM-software/CMSIS-NN)
 from the pinned `external/cmsis-nn` submodule. Its original copyright notices
