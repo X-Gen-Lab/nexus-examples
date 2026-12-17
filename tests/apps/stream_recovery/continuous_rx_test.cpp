@@ -11,7 +11,6 @@
 #include <gtest/gtest.h>
 
 using testing::_;
-using testing::Invoke;
 using testing::NiceMock;
 using testing::Return;
 
@@ -49,7 +48,7 @@ class ContinuousReceive : public testing::Test {
             slots[index].capacity = sizeof(payload[index]);
         }
         ASSERT_EQ(nx_stream_initialize(&stream, slots, 4U), NX_SUCCESS);
-        ON_CALL(model, release(_, _)).WillByDefault(Invoke(nx_stream_release));
+        ON_CALL(model, release(_, _)).WillByDefault(nx_stream_release);
         ON_CALL(model, stop()).WillByDefault(Return(NX_SUCCESS));
     }
     void publish(uint8_t value, uint32_t flags = 0U) {
@@ -88,7 +87,7 @@ TEST_F(ContinuousReceive, FailedImmediateReleaseKeepsExactBorrowForRetry) {
     EXPECT_EQ(consumer.received, 1U);
     EXPECT_EQ(consumer.losses, 1U);
     EXPECT_CALL(model, release(&stream, &consumer.pending))
-        .WillOnce(Invoke(nx_stream_release));
+        .WillOnce(nx_stream_release);
     EXPECT_EQ(example_receive_release(&stream, &consumer), NX_SUCCESS);
     EXPECT_FALSE(consumer.has_pending);
     EXPECT_EQ(stream.outstanding, 0U);
@@ -119,7 +118,7 @@ TEST_F(ContinuousReceive, DelayedAndPendingTokensSurviveIndependentFailures) {
     ASSERT_TRUE(consumer.has_pending);
     nx_stream_block_t delayed = consumer.held;
     EXPECT_CALL(model, release(&stream, &consumer.pending))
-        .WillOnce(Invoke(nx_stream_release));
+        .WillOnce(nx_stream_release);
     EXPECT_CALL(model, release(&stream, &consumer.held))
         .WillOnce(Return(NX_ERROR_STATE));
     EXPECT_EQ(example_receive_release(&stream, &consumer), NX_ERROR_STATE);
@@ -128,7 +127,7 @@ TEST_F(ContinuousReceive, DelayedAndPendingTokensSurviveIndependentFailures) {
     EXPECT_EQ(consumer.held.epoch, delayed.epoch);
     EXPECT_EQ(stream.outstanding, 1U);
     EXPECT_CALL(model, release(&stream, &consumer.held))
-        .WillOnce(Invoke(nx_stream_release));
+        .WillOnce(nx_stream_release);
     EXPECT_EQ(example_receive_release(&stream, &consumer), NX_SUCCESS);
     EXPECT_EQ(stream.outstanding, 0U);
 }
@@ -139,7 +138,7 @@ TEST_F(ContinuousReceive, StopClosesProducerReleasesThenServicesBeforeRetry) {
     testing::InSequence order;
     EXPECT_CALL(model, stop()).WillOnce(Return(NX_ERROR_BUSY));
     EXPECT_CALL(model, release(&stream, &consumer.held))
-        .WillOnce(Invoke(nx_stream_release));
+        .WillOnce(nx_stream_release);
     EXPECT_CALL(model, service()).Times(1);
     EXPECT_CALL(model, stop()).WillOnce(Return(NX_SUCCESS));
     EXPECT_EQ(example_receive_stop(&port, &stream, &consumer), NX_SUCCESS);

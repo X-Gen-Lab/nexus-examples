@@ -12,7 +12,7 @@ import googletest_lock
 
 
 ROOT = Path(__file__).resolve().parents[2]
-UPSTREAM = '6910c9d9165801d8827d628cb72eb7ea9dd538c5'
+UPSTREAM = '063de7e9578f82b369302001269680b4b1553359'
 ORIGIN = 'https://github.com/X-Gen-Lab/googletest.git'
 
 
@@ -44,7 +44,7 @@ class ProjectGoogleTestLockTests(unittest.TestCase):
             capture_output=True, check=True).stdout.decode().strip()
         self.assertEqual(written, UPSTREAM)
         (self.source / '.git/shallow').write_text(UPSTREAM + '\n')
-        (self.source / 'CMakeLists.txt').write_text('set(GOOGLETEST_VERSION 1.16.0)\n')
+        (self.source / 'CMakeLists.txt').write_text('set(GOOGLETEST_VERSION 1.18.0)\n')
         (self.source / 'LICENSE').write_text('Fixture BSD notice\n')
         self.git(self.source, 'add', '.')
         tree = self.git(self.source, 'write-tree')

@@ -36,13 +36,12 @@ class ReferenceRx : public testing::Test {
 };
 TEST_F(ReferenceRx, EventBytesUseOnlyThePublicEventOperation) {
     EXPECT_CALL(receiver, events(testing::_, 8U, testing::_))
-        .WillOnce(testing::Invoke(
-            [](nx_uart_rx_event_t* events, size_t, size_t* copied) {
-                events[0] = {0U, 0U, 'x'};
-                events[1] = {0U, 0U, 'y'};
-                *copied = 2U;
-                return NX_SUCCESS;
-            }));
+        .WillOnce([](nx_uart_rx_event_t* events, size_t, size_t* copied) {
+            events[0] = {0U, 0U, 'x'};
+            events[1] = {0U, 0U, 'y'};
+            *copied = 2U;
+            return NX_SUCCESS;
+        });
     EXPECT_EQ(example_reference_read(&port, bytes, 8U, &count), NX_SUCCESS);
     ASSERT_EQ(count, 2U);
     EXPECT_EQ(bytes[0], 'x');
@@ -53,11 +52,11 @@ TEST_F(ReferenceRx, ByteOnlyProviderUsesThePublicByteOperation) {
     EXPECT_CALL(receiver, events(testing::_, 8U, testing::_))
         .WillOnce(testing::Return(NX_ERROR_UNSUPPORTED));
     EXPECT_CALL(receiver, bytes(testing::_, 8U, testing::_))
-        .WillOnce(testing::Invoke([](uint8_t* output, size_t, size_t* copied) {
+        .WillOnce([](uint8_t* output, size_t, size_t* copied) {
             output[0] = 'z';
             *copied = 1U;
             return NX_SUCCESS;
-        }));
+        });
     EXPECT_EQ(example_reference_read(&port, bytes, 8U, &count), NX_SUCCESS);
     ASSERT_EQ(count, 1U);
     EXPECT_EQ(bytes[0], 'z');
@@ -66,11 +65,11 @@ TEST_F(ReferenceRx, AggregateByteLossNeverPublishesPartialEcho) {
     EXPECT_CALL(receiver, events(testing::_, 8U, testing::_))
         .WillOnce(testing::Return(NX_ERROR_UNSUPPORTED));
     EXPECT_CALL(receiver, bytes(testing::_, 8U, testing::_))
-        .WillOnce(testing::Invoke([](uint8_t* output, size_t, size_t* copied) {
+        .WillOnce([](uint8_t* output, size_t, size_t* copied) {
             output[0] = 'x';
             *copied = 1U;
             return NX_ERROR_OVERFLOW;
-        }));
+        });
     EXPECT_EQ(example_reference_read(&port, bytes, 8U, &count),
               NX_ERROR_OVERFLOW);
     EXPECT_EQ(count, 0U);
@@ -80,13 +79,13 @@ TEST_F(ReferenceRx, StatusOnlyOrDamagedEventsNeverBecomeEchoBytes) {
          {NX_UART_EVENT_NO_BYTE, NX_UART_EVENT_LOSS, NX_UART_EVENT_PARITY,
           NX_UART_EVENT_FRAMING, NX_UART_EVENT_NOISE, NX_UART_EVENT_OVERRUN}) {
         EXPECT_CALL(receiver, events(testing::_, 8U, testing::_))
-            .WillOnce(testing::Invoke(
+            .WillOnce(
                 [flags](nx_uart_rx_event_t* events, size_t, size_t* copied) {
                     events[0] = {0U, 0U, 'x'};
                     events[1] = {0U, flags, 'y'};
                     *copied = 2U;
                     return NX_SUCCESS;
-                }));
+                });
         EXPECT_EQ(example_reference_read(&port, bytes, 8U, &count),
                   NX_ERROR_IO);
         EXPECT_EQ(count, 0U);

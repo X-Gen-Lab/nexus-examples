@@ -14,7 +14,6 @@
 
 namespace {
 using ::testing::_;
-using ::testing::Invoke;
 using ::testing::Return;
 using ::testing::StrictMock;
 
@@ -47,9 +46,9 @@ class FiniteUart : public ::testing::Test {
     example_finite_uart_t app{};
     const uint8_t bytes[3]{1U, 2U, 3U};
     void accept() {
-        EXPECT_CALL(ports, submit(_)).WillOnce(Invoke([](auto* r) {
+        EXPECT_CALL(ports, submit(_)).WillOnce([](auto* r) {
             return nx_request_admit(&r->base, NX_REQUEST_ACTIVE);
-        }));
+        });
         ASSERT_EQ(example_finite_uart_start(&app, &port, bytes, sizeof(bytes),
                                             10U, 100U),
                   NX_SUCCESS);
@@ -125,9 +124,9 @@ TEST_F(FiniteUart, QuarantineAndCancelRetainBorrowUntilRealSettlement) {
     EXPECT_EQ(example_finite_uart_finish(&app), NX_ERROR_BUSY);
     EXPECT_TRUE(app.pending);
     EXPECT_FALSE(app.stopped);
-    EXPECT_CALL(ports, service()).WillOnce(Invoke([&] {
+    EXPECT_CALL(ports, service()).WillOnce([&] {
         nx_request_settle(&app.request.base, NX_ERROR_CANCELLED, 1U);
-    }));
+    });
     EXPECT_EQ(example_finite_uart_step(&app), NX_ERROR_CANCELLED);
     EXPECT_FALSE(app.pending);
     EXPECT_EQ(app.transferred, 1U);
@@ -140,9 +139,9 @@ TEST_F(FiniteUart, QuarantineAndCancelRetainBorrowUntilRealSettlement) {
 }
 TEST_F(FiniteUart, ReportsIncompleteSuccessAndPreservesFinalCount) {
     accept();
-    EXPECT_CALL(ports, service()).WillOnce(Invoke([&] {
+    EXPECT_CALL(ports, service()).WillOnce([&] {
         nx_request_settle(&app.request.base, NX_SUCCESS, 2U);
-    }));
+    });
     EXPECT_EQ(example_finite_uart_step(&app), NX_ERROR_IO);
     EXPECT_FALSE(app.pending);
     EXPECT_EQ(app.transferred, 2U);

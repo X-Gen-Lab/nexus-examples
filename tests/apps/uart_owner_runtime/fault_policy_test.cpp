@@ -46,7 +46,7 @@ TEST_F(ProductFault, DiagnosticsPublishBeforeTheExplicitProductAction) {
     ASSERT_EQ(example_fault_policy_initialize(&policy, {&output, apply}),
               NX_SUCCESS);
     EXPECT_CALL(output, apply(NX_FAULT_PLATFORM, NX_ERROR_IO))
-        .WillOnce(testing::Invoke([&](nx_fault_domain_t, nx_result_t) {
+        .WillOnce([&](nx_fault_domain_t, nx_result_t) {
             example_fault_snapshot_t snapshot{};
             EXPECT_EQ(example_fault_policy_sample(&policy, &snapshot),
                       NX_SUCCESS);
@@ -56,7 +56,7 @@ TEST_F(ProductFault, DiagnosticsPublishBeforeTheExplicitProductAction) {
             EXPECT_EQ(snapshot.output_result, NX_ERROR_BUSY);
             EXPECT_FALSE(snapshot.action_completed);
             return NX_SUCCESS;
-        }));
+        });
     ASSERT_EQ(example_fault_policy_observe(&policy, NX_FAULT_PLATFORM,
                                            NX_ERROR_IO, 44U),
               NX_SUCCESS);
@@ -102,12 +102,12 @@ TEST_F(ProductFault, NestedFaultCannotReenterProductOutputAction) {
     ASSERT_EQ(example_fault_policy_initialize(&policy, {&output, apply}),
               NX_SUCCESS);
     EXPECT_CALL(output, apply(NX_FAULT_PLATFORM, NX_ERROR_IO))
-        .WillOnce(testing::Invoke([&](nx_fault_domain_t, nx_result_t) {
+        .WillOnce([&](nx_fault_domain_t, nx_result_t) {
             EXPECT_EQ(example_fault_policy_observe(
                           &policy, NX_FAULT_FREERTOS_STACK, NX_ERROR_STATE, 8U),
                       NX_ERROR_BUSY);
             return NX_SUCCESS;
-        }));
+        });
     EXPECT_EQ(example_fault_policy_observe(&policy, NX_FAULT_PLATFORM,
                                            NX_ERROR_IO, 7U),
               NX_SUCCESS);

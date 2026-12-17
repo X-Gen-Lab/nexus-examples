@@ -13,7 +13,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 PATH = 'external/googletest'
 ORIGIN = 'https://github.com/X-Gen-Lab/googletest.git'
-UPSTREAM = '6910c9d9165801d8827d628cb72eb7ea9dd538c5'
+UPSTREAM = '063de7e9578f82b369302001269680b4b1553359'
 
 
 def regular(path):
@@ -57,7 +57,7 @@ def verify(root=ROOT):
                 'url', 'upstream_url', 'license', 'scope'}
     if (not isinstance(lock, dict) or set(lock) != expected or
             type(lock['schema']) is not int or lock['schema'] != 1 or
-            lock['name'] != 'googletest' or lock['version'] != '1.16.0' or
+            lock['name'] != 'googletest' or lock['version'] != '1.18.0' or
             lock['upstream_commit'] != UPSTREAM or lock['path'] != PATH or
             lock['url'] != ORIGIN or lock['license'] != 'BSD-3-Clause' or
             lock['upstream_url'] != 'https://github.com/google/googletest.git' or

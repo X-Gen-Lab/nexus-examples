@@ -1,0 +1,2 @@
+# Preserve the exact bytes recorded in templates/manifest.json on Windows.
+templates/*/* text eol=lf
